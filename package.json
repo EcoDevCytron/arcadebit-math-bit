@@ -1,0 +1,14 @@
+{
+  "name": "maths-monster-battle-arcadebit",
+  "version": "1.0.0",
+  "description": "Maths Monster Battle for Cytron ARCADE:BIT",
+  "scripts": {
+    "setup": "pxt target arcade && pxt install",
+    "build": "pxt build --cloud && node -e \"require('fs').copyFileSync('built/binary.hex','MathsMonster-ARCADEBIT.hex')\" && echo Built MathsMonster-ARCADEBIT.hex"
+  },
+  "private": true,
+  "dependencies": {
+    "pxt": "^0.5.1",
+    "pxt-arcade": "^4.2.1"
+  }
+}
