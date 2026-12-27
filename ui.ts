@@ -1,5 +1,9 @@
 // ============================================================
-//  MATHS MONSTER BATTLE - drawing helpers
+//  MATH:BIT - drawing helpers in the Cytron Education style:
+//  navy background, slate panels, Cytron blue for the chosen
+//  row, white header text and a tiny help line at the bottom.
+//  Screen: 160x128 on the ARCADE:BIT, the simulator shows
+//  160x120, so only the help line lives below y = 120.
 // ============================================================
 
 namespace ui {
@@ -9,9 +13,15 @@ namespace ui {
     export const K_RIGHT = 3
     export const K_A = 4
     export const K_B = 5
+    export const K_MENU = 6
+
+    export const BIG = image.scaledFont(image.font8, 2)
 
     export function center(t: Image, s: string, y: number, c: number) {
         t.print(s, 80 - s.length * 3, y, c, image.font8)
+    }
+    export function centerAt(t: Image, s: string, cx: number, y: number, c: number) {
+        t.print(s, cx - s.length * 3, y, c, image.font8)
     }
     export function shadow(t: Image, s: string, x: number, y: number, c: number) {
         t.print(s, x + 1, y + 1, art.BLACK, image.font8)
@@ -23,18 +33,35 @@ namespace ui {
     export function small(t: Image, s: string, x: number, y: number, c: number) {
         t.print(s, x, y, c, image.font5)
     }
+    export function smallCenter(t: Image, s: string, y: number, c: number) {
+        t.print(s, 80 - s.length * 3, y, c, image.font5)
+    }
+
+    /** a slate box with rounded corners */
+    export function box(t: Image, x: number, y: number, w: number, h: number, fill: number) {
+        t.fillRect(x + 1, y, w - 2, h, fill)
+        t.fillRect(x, y + 1, w, h - 2, fill)
+    }
+    export function frame(t: Image, x: number, y: number, w: number, h: number, col: number) {
+        t.drawLine(x + 1, y, x + w - 2, y, col)
+        t.drawLine(x + 1, y + h - 1, x + w - 2, y + h - 1, col)
+        t.drawLine(x, y + 1, x, y + h - 2, col)
+        t.drawLine(x + w - 1, y + 1, x + w - 1, y + h - 2, col)
+    }
     export function panel(t: Image, x: number, y: number, w: number, h: number) {
-        t.fillRect(x, y, w, h, art.BLACK)
-        t.drawRect(x, y, w, h, art.LTGREY)
+        box(t, x, y, w, h, art.PANEL)
     }
+
     export function header(t: Image, title: string) {
-        t.fillRect(0, 0, 160, 13, art.PURPLE)
-        t.fillRect(0, 13, 160, 1, art.PINK)
-        shadow(t, title, 4, 3, art.WHITE)
+        t.fillRect(0, 0, 160, 12, art.PANEL)
+        t.fillRect(0, 12, 160, 1, art.BLUE)
+        t.print(title, 3, 2, art.WHITE, image.font8)
     }
+
+    /** controls reminder on the bottom line (only visible on the ARCADE:BIT screen) */
     export function hint(t: Image, s: string) {
-        t.fillRect(0, 111, 160, 9, art.BLACK)
-        t.print(s, 80 - s.length * 3, 113, art.LTGREY, image.font5)
+        t.fillRect(0, 120, 160, 8, art.BLACK)
+        tinyCenter(t, s, 121, art.LTGREY)
     }
 
     // a big blocky word, made once
@@ -45,23 +72,22 @@ namespace ui {
         return art.scale(im, k)
     }
 
-    // moving confetti background for menus
-    let dotX: number[] = []
-    let dotY: number[] = []
-    let dotC: number[] = []
-    export function confetti(t: Image, ms: number) {
-        t.fill(art.BLUE)
-        if (!dotX.length)
-            for (let i = 0; i < 26; i++) {
-                dotX.push(Math.randomRange(0, 159))
-                dotY.push(Math.randomRange(0, 119))
-                dotC.push(prof.COLOURS[i % 8])
-            }
-        const step = Math.idiv(ms | 0, 40)
-        for (let i = 0; i < dotX.length; i++) {
-            const y = (dotY[i] + Math.idiv(step * (2 + i % 3), 2)) % 120
-            const x = (dotX[i] + ((step + i * 7) >> 3) % 6) % 160
-            t.fillRect(x, y, 2, 2, dotC[i])
+    // the menu background: navy with maths signs drifting slowly up
+    const SIGNS = [
+        [0, 1, 0, 1, 1, 1, 0, 1, 0],     // +
+        [0, 0, 0, 1, 1, 1, 0, 0, 0],     // -
+        [1, 0, 1, 0, 1, 0, 1, 0, 1],     // x
+        [0, 1, 0, 0, 0, 0, 0, 1, 0]      // : (divide dots)
+    ]
+    export function backdrop(t: Image, ms: number) {
+        t.fill(art.BG)
+        const step = Math.idiv(ms | 0, 90)
+        for (let i = 0; i < 14; i++) {
+            const x = (i * 47 + 11) % 156
+            const y = 127 - ((i * 29 + step) % 136)
+            const g = SIGNS[i % 4]
+            for (let k = 0; k < 9; k++)
+                if (g[k] && y + Math.idiv(k, 3) >= 0 && y + Math.idiv(k, 3) < 128) t.setPixel(x + k % 3, y + Math.idiv(k, 3), art.PANEL)
         }
     }
 
@@ -81,41 +107,72 @@ namespace ui {
 
     // a row in a menu list
     export function item(t: Image, s: string, x: number, y: number, w: number, on: boolean) {
-        t.fillRect(x, y, w, 13, on ? art.YELLOW : art.BLACK)
-        t.drawRect(x, y, w, 13, art.WHITE)
-        t.print(s, x + (w >> 1) - s.length * 3, y + 3, on ? art.BLACK : art.WHITE, image.font8)
+        box(t, x, y, w, 13, on ? art.BLUE : art.PANEL)
+        if (on) t.print(">", x + 3, y + 3, art.YELLOW, image.font8)
+        t.print(s, x + (w >> 1) - s.length * 3, y + 3, on ? art.WHITE : art.LTGREY, image.font8)
     }
 
     // "<  value  >" row with a label
     export function option(t: Image, label: string, value: string, y: number, on: boolean) {
-        t.fillRect(8, y, 144, 13, on ? art.YELLOW : art.BLACK)
-        t.drawRect(8, y, 144, 13, art.WHITE)
-        const fg = on ? art.BLACK : art.WHITE
-        t.print(label, 12, y + 4, fg, image.font5)
-        t.print(value, 112 - value.length * 3, y + 3, fg, image.font8)
+        box(t, 8, y, 144, 13, on ? art.BLUE : art.PANEL)
+        t.print(label, 12, y + 4, on ? art.WHITE : art.LTGREY, image.font5)
+        t.print(value, 112 - value.length * 3, y + 3, on ? art.WHITE : art.LTGREY, image.font8)
         if (on) {
-            t.print("<", 70, y + 3, fg, image.font8)
-            t.print(">", 146, y + 3, fg, image.font8)
+            t.print("<", 70, y + 3, art.YELLOW, image.font8)
+            t.print(">", 146, y + 3, art.YELLOW, image.font8)
         }
     }
 }
 
 namespace ui {
-    // split text into lines of at most n characters
     export function wrap(s: string, n: number): string[] {
-        const words = s.split(" ")
-        const out: string[] = []
-        let line = ""
-        for (let i = 0; i < words.length; i++) {
-            const w = words[i]
-            if (line.length == 0) line = w
-            else if (line.length + 1 + w.length <= n) line += " " + w
-            else {
-                out.push(line)
-                line = w
+        return txt.wrap(s, n)
+    }
+
+    // ---------- tiny 3x5 font (upper case, digits, a few signs) ----------
+    const TINY_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.:-/+()!?,"
+    const TINY = [
+        0x2BED, 0x6BAE, 0x3923, 0x6B6E, 0x79A7, 0x79A4, 0x396B, 0x5BED, 0x7497, 0x126A,
+        0x5BAD, 0x4927, 0x5FED, 0x6B6D, 0x2B6A, 0x6BA4, 0x2B73, 0x6BAD, 0x388E, 0x7492,
+        0x5B6F, 0x5B6A, 0x5BFD, 0x5AAD, 0x5A92, 0x72A7, 0x7B6F, 0x2C97, 0x62A7, 0x628E,
+        0x5BC9, 0x798E, 0x39EF, 0x7292, 0x7BEF, 0x7BCE, 0x0002, 0x0410, 0x01C0, 0x12A4,
+        0x05D0, 0x2922, 0x224A, 0x2482, 0x6282, 0x0014
+    ]
+
+    export function tinyWidth(s: string): number {
+        let w = 0
+        for (let i = 0; i < s.length; i++) w += s.charCodeAt(i) == 169 ? 8 : 4
+        return w
+    }
+
+    export function tiny(c: Image, s: string, x: number, y: number, col: number) {
+        for (let i = 0; i < s.length; i++) {
+            const code = s.charCodeAt(i)
+            if (code == 169) {
+                // copyright sign: a ring with a small C inside
+                c.drawCircle(x + 3, y + 2, 3, col)
+                c.setPixel(x + 3, y + 1, col)
+                c.setPixel(x + 4, y + 1, col)
+                c.setPixel(x + 2, y + 2, col)
+                c.setPixel(x + 3, y + 3, col)
+                c.setPixel(x + 4, y + 3, col)
+                x += 8
+                continue
             }
+            let ch = s.charAt(i)
+            if (code >= 97 && code <= 122) ch = String.fromCharCode(code - 32)
+            const g = TINY_CHARS.indexOf(ch)
+            if (g >= 0) {
+                const bits = TINY[g]
+                for (let r = 0; r < 5; r++)
+                    for (let k = 0; k < 3; k++)
+                        if ((bits >> (14 - r * 3 - k)) & 1) c.setPixel(x + k, y + r, col)
+            }
+            x += 4
         }
-        if (line.length) out.push(line)
-        return out
+    }
+
+    export function tinyCenter(c: Image, s: string, y: number, col: number) {
+        tiny(c, s, 80 - Math.idiv(tinyWidth(s), 2), y, col)
     }
 }

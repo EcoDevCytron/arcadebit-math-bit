@@ -1,5 +1,5 @@
 // ============================================================
-//  MATHS MONSTER BATTLE - screens and buttons
+//  MATH:BIT - screens and buttons
 // ============================================================
 
 namespace mm {
@@ -57,16 +57,17 @@ namespace mm {
     let resultSaved = false
     let lastCount = 9
 
-    let logo1: Image
-    let logo2: Image
-    let logo3: Image
-    let logoS: Image[] = []
+    const VERSION = "1.0"
     let heroPics: Image[] = null
     let heroBig: Image = null
-    let titleMon: Image[] = []
 
     export const TIMER_SECS = [0, 30, 20, 15, 10, 5]
-    const TIMER_NAMES = ["OFF", "30s", "20s", "15s", "10s", "5s"]
+    function timerName(i: number): string {
+        return i == 0 ? txt.T("OFF", "TIADA") : TIMER_SECS[i] + "s"
+    }
+    function starsMax(): number {
+        return prof.WORLDS * prof.STAGES * 3
+    }
     const GOALS = [3, 5, 8, 10]
 
     function setMode(m: number) {
@@ -108,38 +109,54 @@ namespace mm {
 
     function askName(): string {
         busy = true
-        const s = game.askForString("Your name (max 6)", 6)
+        const s = game.askForString(txt.T("Your name (max 6)", "Nama anda (maks 6)"), 6)
         busy = false
         return cleanName(s)
     }
 
     function background(t: Image) {
-        ui.confetti(t, ms)
+        ui.backdrop(t, ms)
     }
 
     // ============================================================
     //  title
     // ============================================================
+    function menuRow(t: Image, s: string, y: number, on: boolean) {
+        if (on) {
+            ui.box(t, 22, y - 2, 116, 12, art.BLUE)
+            t.print(">", 26, y, art.YELLOW, image.font8)
+        }
+        ui.center(t, s, y, on ? art.WHITE : art.LTGREY)
+    }
+
     function renderTitle(t: Image) {
-        t.fill(art.BLACK)
-        for (let i = 0; i < 30; i++) {
-            const x = (i * 53 + Math.idiv(ms | 0, 60 + i)) % 160
-            t.setPixel(x, (i * 37) % 120, i % 3 == 0 ? art.YELLOW : art.GREY)
+        t.fill(art.BG)
+        ui.box(t, 4, 3, 152, 44, art.WHITE)
+        t.drawTransparentImage(logo.IMG, 10, 5)
+        t.print("MATH", 32, 51, art.ORANGE, ui.BIG)
+        t.print(":BIT", 80, 51, art.WHITE, ui.BIG)
+        ui.center(t, txt.T("Beat monsters with maths!", "Matematik lawan raksasa!"), 69, art.CYAN)
+        menuRow(t, txt.T("Play", "Main"), 82, sel == 0)
+        menuRow(t, txt.T("Language: English", "Bahasa Malaysia"), 95, sel == 1)
+        ui.tinyCenter(t, "\u00A9 2026 Cytron Technologies Sdn Bhd.", 107, art.LTGREY)
+        ui.tinyCenter(t, "All rights reserved.", 114, art.LTGREY)
+        ui.tiny(t, "V" + VERSION, 141, 114, art.GREY)
+        ui.hint(t, txt.T("UP/DOWN: CHOOSE   A: OK", "ATAS/BAWAH: PILIH   A: OK"))
+    }
+
+    function keyTitle(k: number) {
+        if (k == ui.K_UP || k == ui.K_DOWN) { sel = 1 - sel; sfx.move() }
+        else if (k == ui.K_A) {
+            if (sel == 0) {
+                sfx.select()
+                setMode(M_PROFILES)
+                sel = prof.slot
+            } else {
+                txt.lang = 1 - txt.lang
+                prof.saveGlobal()
+                sfx.select()
+            }
         }
-        const bob = Math.idiv(ms | 0, 400) & 1
-        t.drawTransparentImage(logoS[0], 80 - (logo1.width >> 1) + 2, 6 + bob + 2)
-        t.drawTransparentImage(logo1, 80 - (logo1.width >> 1), 6 + bob)
-        t.drawTransparentImage(logoS[1], 80 - (logo2.width >> 1) + 2, 26 - bob + 2)
-        t.drawTransparentImage(logo2, 80 - (logo2.width >> 1), 26 - bob)
-        t.drawTransparentImage(logoS[2], 80 - (logo3.width >> 1) + 1, 47 + 1)
-        t.drawTransparentImage(logo3, 80 - (logo3.width >> 1), 47)
-        for (let i = 0; i < 3; i++) {
-            const m = titleMon[i]
-            t.drawTransparentImage(m, 14 + i * 50, 92 - m.height + ((Math.idiv(ms | 0, 300) + i) & 1))
-        }
-        t.fillRect(0, 92, 160, 2, art.DKGREEN)
-        if ((Math.idiv(ms | 0, 500) & 1) == 0) ui.shadowCenter(t, "Press A", 98, art.WHITE)
-        ui.small(t, "Solve sums, beat monsters!", 2, 112, art.LTGREY)
     }
 
     // ============================================================
@@ -147,17 +164,18 @@ namespace mm {
     // ============================================================
     function renderProfiles(t: Image) {
         background(t)
-        ui.header(t, "WHO IS PLAYING?")
+        ui.header(t, txt.T("WHO IS PLAYING?", "SIAPA YANG BERMAIN?"))
         for (let i = 0; i < prof.SLOTS; i++) {
             const s = prof.summary(i)
-            ui.item(t, (i + 1) + ". " + (s == "" ? "NEW PLAYER" : s), 14, 24 + i * 20, 132, sel == i)
+            ui.item(t, (i + 1) + ". " + (s == "" ? txt.T("NEW PLAYER", "PEMAIN BARU") : s), 14, 24 + i * 20, 132, sel == i)
         }
         if (confirmDelete) {
             ui.panel(t, 10, 40, 140, 40)
-            ui.center(t, "Delete this player?", 48, art.YELLOW)
-            ui.center(t, "A: yes   B: no", 62, art.WHITE)
+            ui.frame(t, 10, 40, 140, 40, art.RED)
+            ui.center(t, txt.T("Delete this player?", "Padam pemain ini?"), 48, art.YELLOW)
+            ui.center(t, txt.T("A: yes   B: no", "A: ya   B: tidak"), 62, art.WHITE)
         }
-        ui.hint(t, "A: play   B: delete player")
+        ui.hint(t, txt.T("A: PLAY   B: DELETE PLAYER   MENU: HOME", "A: MAIN   B: PADAM   MENU: UTAMA"))
     }
 
     function keyProfiles(k: number) {
@@ -171,6 +189,7 @@ namespace mm {
         }
         if (k == ui.K_UP) { sel = (sel + 2) % 3; sfx.move() }
         else if (k == ui.K_DOWN) { sel = (sel + 1) % 3; sfx.move() }
+        else if (k == ui.K_MENU) { sfx.back(); setMode(M_TITLE) }
         else if (k == ui.K_B) {
             if (prof.exists(sel)) { confirmDelete = true; sfx.move() }
         } else if (k == ui.K_A) {
@@ -200,20 +219,25 @@ namespace mm {
     // ============================================================
     //  main menu
     // ============================================================
-    const MENU = ["ADVENTURE", "ENDLESS", "PRACTICE", "RADIO BATTLE", "HIGH SCORES", "MY HERO", "SETTINGS"]
+    const MENU_N = 7
+    function menuName(i: number): string {
+        return txt.T(["ADVENTURE", "ENDLESS", "PRACTICE", "RADIO BATTLE", "HIGH SCORES", "MY HERO", "SETTINGS"][i],
+            ["PENGEMBARAAN", "TANPA HENTI", "LATIHAN", "PERTEMPURAN RADIO", "MARKAH TINGGI", "WIRA SAYA", "TETAPAN"][i])
+    }
 
     function renderMenu(t: Image) {
         background(t)
-        ui.header(t, prof.name + "  Lv " + prof.level)
+        ui.header(t, prof.name + txt.T("  Lv ", "  Tp ") + prof.level)
         // xp bar in the header
-        ui.bar(t, 112, 4, 44, 6, prof.xp, prof.xpNeed(prof.level), art.YELLOW)
-        for (let i = 0; i < MENU.length; i++) ui.item(t, MENU[i], 30, 17 + i * 13, 100, i == sel)
+        ui.bar(t, 112, 3, 44, 6, prof.xp, prof.xpNeed(prof.level), art.YELLOW)
+        for (let i = 0; i < MENU_N; i++) ui.item(t, menuName(i), 30, 17 + i * 13, 120, i == sel)
         if (heroPics) t.drawTransparentImage(heroPics[Math.idiv(ms | 0, 300) & 1], 8, 70)
-        ui.hint(t, prof.title())
+        ui.smallCenter(t, prof.title(), 111, art.YELLOW)
+        ui.hint(t, txt.T("A: OK   B: PLAYERS", "A: OK   B: PEMAIN"))
     }
 
     function keyMenu(k: number) {
-        const n = MENU.length
+        const n = MENU_N
         if (k == ui.K_UP) { sel = (sel + n - 1) % n; sfx.move() }
         else if (k == ui.K_DOWN) { sel = (sel + 1) % n; sfx.move() }
         else if (k == ui.K_B) { sfx.back(); setMode(M_PROFILES) }
@@ -235,8 +259,8 @@ namespace mm {
     // ============================================================
     function renderWorlds(t: Image) {
         background(t)
-        ui.header(t, "ADVENTURE")
-        const ts = prof.totalStars() + "/144"
+        ui.header(t, txt.T("ADVENTURE", "PENGEMBARAAN"))
+        const ts = prof.totalStars() + "/" + starsMax()
         t.drawTransparentImage(art.star, 150 - ts.length * 6 - 9, 4)
         t.print(ts, 157 - ts.length * 6, 3, art.YELLOW, image.font8)
         const WC = [art.GREEN, art.PURPLE, art.ORANGE, art.CYAN, art.PINK, art.RED]
@@ -244,17 +268,17 @@ namespace mm {
             const y = 17 + w * 15
             const open = prof.worldOpen(w)
             const on = w == sel
-            t.fillRect(6, y, 148, 13, on ? art.YELLOW : art.BLACK)
-            t.drawRect(6, y, 148, 13, art.WHITE)
-            t.fillRect(8, y + 2, 9, 9, WC[w])
-            const fg = on ? art.BLACK : open ? art.WHITE : art.GREY
-            t.print(battle.WORLD_NAMES[w], 21, y + 3, fg, image.font8)
+            ui.box(t, 6, y, 148, 13, on ? art.BLUE : art.PANEL)
+            t.fillRect(8, y + 2, 9, 9, open ? WC[w] : art.GREY)
+            const fg = on ? art.WHITE : open ? art.LTGREY : art.GREY
+            t.print(battle.worldName(w), 21, y + 3, fg, image.font8)
             if (open) {
-                const s = prof.worldStars(w) + "/24"
+                const s = prof.worldStars(w) + "/" + (prof.STAGES * 3)
                 t.print(s, 150 - s.length * 6, y + 3, fg, image.font8)
             } else t.drawTransparentImage(art.lock, 142, y + 3)
         }
-        ui.hint(t, maths.TOPIC_NAMES[sel == 5 ? 5 : sel] + "   A: go  B: back")
+        ui.smallCenter(t, maths.topicName(sel), 110, art.CYAN)
+        ui.hint(t, txt.T("A: GO   B: BACK", "A: PILIH   B: KEMBALI"))
     }
 
     function keyWorlds(k: number) {
@@ -264,15 +288,15 @@ namespace mm {
         else if (k == ui.K_A) {
             if (!prof.worldOpen(sel)) {
                 sfx.denied()
-                flash("Beat the last boss first!")
+                flash(txt.T("Beat the last boss first!", "Kalahkan bos dahulu!"))
                 return
             }
             worldSel = sel
             sfx.select()
             setMode(M_STAGES)
-            // jump to the first stage without 3 stars
+            // jump to the first stage not yet won
             let s = 0
-            while (s < 7 && prof.stageOpen(worldSel, s + 1) && prof.starAt(worldSel, s) > 0) s++
+            while (s < prof.STAGES - 1 && prof.stageOpen(worldSel, s + 1) && prof.starAt(worldSel, s) > 0) s++
             sel = s
         }
     }
@@ -284,42 +308,45 @@ namespace mm {
         flashT = 1800
     }
 
-    // stage n's position on the little map
+    // stage n's position on the little map: 3 rows of 4, snaking
     function stageX(s: number): number {
-        const r = s < 4 ? s : 7 - s
-        return 22 + r * 38
+        const row = Math.idiv(s, 4)
+        const col = row % 2 == 1 ? 3 - s % 4 : s % 4
+        return 22 + col * 38
     }
     function stageY(s: number): number {
-        return s < 4 ? 40 : 82
+        return 28 + Math.idiv(s, 4) * 28
     }
 
     function renderStages(t: Image) {
         background(t)
-        ui.header(t, battle.WORLD_NAMES[worldSel])
+        ui.header(t, battle.worldName(worldSel))
+        const last = prof.STAGES - 1
         // the path
-        for (let s = 0; s < 7; s++) {
+        for (let s = 0; s < last; s++) {
             const x0 = stageX(s), y0 = stageY(s), x1 = stageX(s + 1), y1 = stageY(s + 1)
-            t.drawLine(x0, y0, x1, y1, art.WHITE)
-            t.drawLine(x0, y0 + 1, x1, y1 + 1, art.WHITE)
+            const c = prof.stageOpen(worldSel, s + 1) ? art.LTGREY : art.PANEL
+            t.drawLine(x0, y0, x1, y1, c)
+            t.drawLine(x0 + 1, y0 + 1, x1 + 1, y1 + 1, c)
         }
-        for (let s = 0; s < 8; s++) {
+        for (let s = 0; s <= last; s++) {
             const x = stageX(s)
             const y = stageY(s)
             const open = prof.stageOpen(worldSel, s)
-            const bossNode = s == 7
+            const bossNode = s == last
             const r = bossNode ? 9 : 7
             t.fillCircle(x, y, r + 1, s == sel ? art.YELLOW : art.BLACK)
             t.fillCircle(x, y, r - 1, open ? (bossNode ? art.RED : art.BLUE) : art.GREY)
             const label = bossNode ? "B" : "" + (s + 1)
-            t.print(label, x - 2, y - 3, art.WHITE, image.font5)
+            t.print(label, x + 1 - label.length * 3, y - 3, art.WHITE, image.font5)
             if (!open) t.drawTransparentImage(art.lock, x - 3, y - 4)
             const st = prof.starAt(worldSel, s)
             for (let k = 0; k < 3; k++) t.fillRect(x - 6 + k * 5, y + r + 3, 3, 3, k < st ? art.YELLOW : art.GREY)
         }
-        const info = "Lv" + (sel + 1) + ": " + maths.LEVEL_NAMES[topicOfWorld(worldSel)][sel]
-        t.fillRect(0, 100, 160, 11, art.BLACK)
-        t.print(info, 80 - info.length * 3, 102, art.WHITE, image.font5)
-        ui.hint(t, "</>: pick  A: go  B: back")
+        const info = maths.levelName(topicOfWorld(worldSel), sel + 1)
+        t.fillRect(0, 108, 160, 11, art.PANEL)
+        t.print(info, 80 - info.length * 3, 111, art.WHITE, image.font5)
+        ui.hint(t, txt.T("D-PAD: PICK   A: GO   B: BACK", "D-PAD: PILIH   A: MULA   B: KEMBALI"))
     }
 
     function topicOfWorld(w: number): number {
@@ -327,13 +354,15 @@ namespace mm {
     }
 
     function keyStages(k: number) {
-        if (k == ui.K_LEFT || k == ui.K_UP) { sel = Math.max(0, sel - 1); sfx.move() }
-        else if (k == ui.K_RIGHT || k == ui.K_DOWN) { sel = Math.min(7, sel + 1); sfx.move() }
+        if (k == ui.K_LEFT) { sel = Math.max(0, sel - 1); sfx.move() }
+        else if (k == ui.K_RIGHT) { sel = Math.min(prof.STAGES - 1, sel + 1); sfx.move() }
+        else if (k == ui.K_UP) { sel = Math.max(0, sel - 4); sfx.move() }
+        else if (k == ui.K_DOWN) { sel = Math.min(prof.STAGES - 1, sel + 4); sfx.move() }
         else if (k == ui.K_B) { sfx.back(); setMode(M_WORLDS); sel = worldSel }
         else if (k == ui.K_A) {
             if (!prof.stageOpen(worldSel, sel)) {
                 sfx.denied()
-                flash("Win the stage before!")
+                flash(txt.T("Win the stage before!", "Menang peringkat sebelum!"))
                 return
             }
             stageSel = sel
@@ -343,26 +372,26 @@ namespace mm {
     }
 
     function adventureTime(): number {
-        const base = [25000, 15000, 10000][prof.diff]
+        const base = [30000, 20000, 12000][prof.diff]
         const t = topicOfWorld(worldSel)
-        return base + (stageSel >= 4 ? 5000 : 0) + (t == maths.T_FRAC || t == maths.T_MIX ? 5000 : 0)
+        return base + (stageSel >= 6 ? 5000 : 0) + (t == maths.T_FRAC || t == maths.T_MIX ? 5000 : 0)
     }
 
     function renderInfo(t: Image) {
         background(t)
-        ui.header(t, "STAGE " + (worldSel + 1) + "-" + (stageSel + 1))
-        ui.panel(t, 6, 18, 148, 88)
+        ui.header(t, txt.T("STAGE ", "PERINGKAT ") + (worldSel + 1) + "-" + (stageSel + 1))
+        ui.panel(t, 6, 17, 148, 100)
         const top = topicOfWorld(worldSel)
-        ui.center(t, maths.TOPIC_NAMES[top], 22, art.YELLOW)
-        ui.center(t, maths.LEVEL_NAMES[top][stageSel], 33, art.WHITE)
-        const boss = stageSel == 7
-        ui.center(t, boss ? "BOSS: " + battle.BOSS_NAMES[worldSel] : "3 monsters to beat", 46, boss ? art.RED : art.CYAN)
-        ui.center(t, "Time per question: " + Math.idiv(adventureTime(), 1000) + "s", 57, art.LTGREY)
-        ui.center(t, "Level: " + prof.DIFF_NAMES[prof.diff], 67, art.LTGREY)
-        const tip = ui.wrap("TIP: " + maths.TIPS[top == maths.T_MIX ? 5 : top], 23)
-        for (let i = 0; i < tip.length && i < 2; i++) ui.small(t, tip[i], 80 - tip[i].length * 3, 77 + i * 8, art.GREEN)
-        ui.stars(t, 67, 94, prof.starAt(worldSel, stageSel))
-        ui.hint(t, "A: fight!   B: back")
+        ui.center(t, maths.topicName(top), 21, art.ORANGE)
+        ui.center(t, maths.levelName(top, stageSel + 1), 32, art.WHITE)
+        const boss = stageSel == prof.STAGES - 1
+        ui.center(t, boss ? txt.T("BOSS: ", "BOS: ") + battle.bossName(worldSel) : txt.T("3 monsters to beat", "3 raksasa untuk dikalahkan"), 45, boss ? art.RED : art.CYAN)
+        ui.center(t, txt.T("Time: ", "Masa: ") + Math.idiv(adventureTime(), 1000) + txt.T("s a question", "s satu soalan"), 56, art.LTGREY)
+        ui.center(t, txt.T("Level: ", "Tahap: ") + prof.diffName(prof.diff), 66, art.LTGREY)
+        const tip = ui.wrap(txt.T("TIP: ", "TIP: ") + maths.tip(top), 25)
+        for (let i = 0; i < tip.length && i < 3; i++) ui.small(t, tip[i], 80 - tip[i].length * 3, 78 + i * 8, art.GREEN)
+        ui.stars(t, 67, 104, prof.starAt(worldSel, stageSel))
+        ui.hint(t, txt.T("A: FIGHT!   B: BACK", "A: LAWAN!   B: KEMBALI"))
     }
 
     function keyInfo(k: number) {
@@ -378,8 +407,8 @@ namespace mm {
         battle.world = worldSel
         battle.stage = stageSel
         battle.goal = 3
-        battle.hits = [3, 4, 5][prof.diff]
-        battle.monsterDmg = [12, 20, 28][prof.diff]
+        battle.hits = [2, 3, 4][prof.diff]
+        battle.monsterDmg = [10, 15, 22][prof.diff]
         battle.timeMs = adventureTime()
         maths.tables = 0
         beginBattle()
@@ -398,19 +427,19 @@ namespace mm {
     // ============================================================
     function renderEndless(t: Image) {
         background(t)
-        ui.header(t, "ENDLESS")
-        ui.small(t, "Beat monsters non-stop!", 11, 17, art.WHITE)
+        ui.header(t, txt.T("ENDLESS", "TANPA HENTI"))
+        ui.smallCenter(t, txt.T("Beat monsters non-stop!", "Lawan raksasa tanpa henti!"), 17, art.WHITE)
         for (let i = 0; i < maths.TOPICS; i++) {
             prof.loadScores(i)
             const best = prof.hsScores.length ? "" + prof.hsScores[0] : "-"
-            const y = 26 + i * 13
-            t.fillRect(10, y, 140, 12, i == sel ? art.YELLOW : art.BLACK)
-            t.drawRect(10, y, 140, 12, art.WHITE)
-            const fg = i == sel ? art.BLACK : art.WHITE
-            t.print(maths.TOPIC_NAMES[i], 14, y + 2, fg, image.font8)
+            const y = 26 + i * 14
+            ui.box(t, 10, y, 140, 12, i == sel ? art.BLUE : art.PANEL)
+            const fg = i == sel ? art.WHITE : art.LTGREY
+            t.print(maths.topicName(i), 14, y + 2, fg, image.font8)
             t.print(best, 146 - best.length * 6, y + 2, fg, image.font8)
         }
-        ui.hint(t, "A: go  B: back  " + prof.DIFF_NAMES[prof.diff])
+        ui.smallCenter(t, txt.T("Level: ", "Tahap: ") + prof.diffName(prof.diff), 112, art.LTGREY)
+        ui.hint(t, txt.T("A: GO   B: BACK", "A: MULA   B: KEMBALI"))
     }
 
     function keyEndless(k: number) {
@@ -427,8 +456,8 @@ namespace mm {
             battle.stage = 0
             battle.goal = 0
             battle.hits = 3
-            battle.monsterDmg = [12, 20, 28][prof.diff]
-            battle.timeMs = [20000, 14000, 9000][prof.diff] + (sel >= 4 ? 4000 : 0)
+            battle.monsterDmg = [10, 15, 22][prof.diff]
+            battle.timeMs = [25000, 18000, 10000][prof.diff] + (sel >= 4 ? 5000 : 0)
             maths.tables = 0
             sfx.select()
             beginBattle()
@@ -444,21 +473,21 @@ namespace mm {
 
     function renderPractice(t: Image) {
         background(t)
-        ui.header(t, "PRACTICE")
-        ui.small(t, "No losing - just learning!", 4, 17, art.WHITE)
-        ui.option(t, "TOPIC", maths.TOPIC_SHORT[prTopic], 26, sel == 0)
-        ui.option(t, "LEVEL", prLevel == 0 ? "AUTO" : "" + prLevel, 41, sel == 1)
-        ui.option(t, "TIMER", TIMER_NAMES[prTimer], 56, sel == 2)
+        ui.header(t, txt.T("PRACTICE", "LATIHAN"))
+        ui.smallCenter(t, txt.T("No losing - just learning!", "Tiada kalah, cuma belajar!"), 17, art.WHITE)
+        ui.option(t, txt.T("TOPIC", "TOPIK"), maths.topicShort(prTopic), 26, sel == 0)
+        ui.option(t, txt.T("LEVEL", "TAHAP"), prLevel == 0 ? txt.T("AUTO", "AUTO") : "" + prLevel, 41, sel == 1)
+        ui.option(t, txt.T("TIMER", "MASA"), timerName(prTimer), 56, sel == 2)
         let y = 71
         if (prTopic == maths.T_MUL) {
-            ui.option(t, "TABLE", prTable == 0 ? "BY LEVEL" : prTable + "x", y, sel == 3)
+            ui.option(t, txt.T("TABLE", "SIFIR"), prTable == 0 ? txt.T("BY LEVEL", "IKUT TAHAP") : prTable + "x", y, sel == 3)
             y += 15
         }
-        ui.item(t, "START", 40, y, 80, sel == practiceRows() - 1)
-        const lvName = prLevel == 0 ? "Harder as you improve" : maths.LEVEL_NAMES[prTopic][prLevel - 1]
-        t.fillRect(0, 101, 160, 9, art.BLACK)
-        t.print(lvName, 80 - lvName.length * 3, 102, art.CYAN, image.font5)
-        ui.hint(t, "UP/DOWN pick  </>: change")
+        ui.item(t, txt.T("START", "MULA"), 40, y, 80, sel == practiceRows() - 1)
+        const lvName = prLevel == 0 ? txt.T("Harder as you improve", "Makin sukar ikut kemajuan") : maths.levelName(prTopic, prLevel)
+        t.fillRect(0, 106, 160, 10, art.PANEL)
+        t.print(lvName, 80 - lvName.length * 3, 108, art.CYAN, image.font5)
+        ui.hint(t, txt.T("UP/DOWN: PICK   LEFT/RIGHT: CHANGE", "ATAS/BAWAH: PILIH   KIRI/KANAN: UBAH"))
     }
 
     function keyPractice(k: number) {
@@ -471,7 +500,7 @@ namespace mm {
             if (sel == 0) {
                 prTopic = (prTopic + 6 + d) % 6
                 if (prTopic != maths.T_MUL) prTable = 0
-            } else if (sel == 1) prLevel = (prLevel + 9 + d) % 9
+            } else if (sel == 1) prLevel = (prLevel + maths.MAX_LEVEL + 1 + d) % (maths.MAX_LEVEL + 1)
             else if (sel == 2) prTimer = (prTimer + 6 + d) % 6
             else if (sel == 3 && prTopic == maths.T_MUL) {
                 // 0 (by level), then 2..12
@@ -505,10 +534,11 @@ namespace mm {
     function renderBattle(t: Image) {
         battle.render(t, versusHud)
         if (paused) {
-            ui.panel(t, 30, 30, 100, 46)
-            ui.center(t, "PAUSED", 34, art.YELLOW)
-            const opts = ["CONTINUE", battle.mode == battle.MODE_PRACTICE ? "FINISH" : "QUIT"]
-            for (let i = 0; i < 2; i++) ui.item(t, opts[i], 40, 46 + i * 14, 80, pauseSel == i)
+            ui.panel(t, 24, 28, 112, 50)
+            ui.frame(t, 24, 28, 112, 50, art.BLUE)
+            ui.center(t, txt.T("PAUSED", "BERHENTI SEKEJAP"), 33, art.YELLOW)
+            const opts = [txt.T("CONTINUE", "SAMBUNG"), battle.mode == battle.MODE_PRACTICE ? txt.T("FINISH", "SELESAI") : txt.T("QUIT", "KELUAR")]
+            for (let i = 0; i < 2; i++) ui.item(t, opts[i], 32, 46 + i * 15, 96, pauseSel == i)
         }
     }
 
@@ -542,30 +572,31 @@ namespace mm {
         resUnlock2 = ""
         if (battle.mode == battle.MODE_ADVENTURE) {
             if (battle.won) {
-                resStars = acc >= 90 ? 3 : acc >= 70 ? 2 : 1
+                resStars = acc >= 80 ? 3 : acc >= 60 ? 2 : 1
                 const wasOpen = prof.worldOpen(worldSel + 1 < 6 ? worldSel + 1 : 5)
                 prof.setStars(worldSel, stageSel, resStars)
                 battle.xpGot += 20 + resStars * 10
-                resTitle = "VICTORY!"
-                if (stageSel == 7 && worldSel < 5 && !wasOpen) resUnlock = "NEW WORLD: " + battle.WORLD_NAMES[worldSel + 1]
-                else if (stageSel == 7 && worldSel == 5) resUnlock = "YOU BEAT THE CHAOS DRAGON!"
-            } else resTitle = "DEFEATED..."
+                resTitle = txt.T("VICTORY!", "MENANG!")
+                const bossStage = stageSel == prof.STAGES - 1
+                if (bossStage && worldSel < 5 && !wasOpen) resUnlock = txt.T("NEW WORLD: ", "DUNIA BARU: ") + battle.worldName(worldSel + 1)
+                else if (bossStage && worldSel == 5) resUnlock = txt.T("YOU BEAT THE CHAOS DRAGON!", "NAGA KUCAR TELAH KALAH!")
+            } else resTitle = txt.T("DEFEATED...", "KALAH...")
         } else if (battle.mode == battle.MODE_ENDLESS) {
-            resTitle = "GAME OVER"
-            resLines.push("Score: " + battle.score + "   Monsters: " + battle.defeated)
+            resTitle = txt.T("GAME OVER", "TAMAT")
+            resLines.push(txt.T("Score: ", "Mata: ") + battle.score + txt.T("  Monsters: ", "  Raksasa: ") + battle.defeated)
             resPlace = prof.addScore(endTopic, prof.name, battle.score, battle.level)
-        } else resTitle = "PRACTICE DONE"
-        resLines.push("Right: " + battle.rightN + " / " + battle.askedN + "  (" + acc + "%)")
-        resLines.push("Best combo: " + battle.bestCombo)
+        } else resTitle = txt.T("PRACTICE DONE", "LATIHAN SELESAI")
+        resLines.push(txt.T("Right: ", "Betul: ") + battle.rightN + " / " + battle.askedN + "  (" + acc + "%)")
+        resLines.push(txt.T("Best combo: ", "Kombo terbaik: ") + battle.bestCombo)
         resLines.push("XP: +" + battle.xpGot)
         if (battle.bestCombo > prof.bestCombo) prof.bestCombo = battle.bestCombo
         const oldLevel = prof.level
         resUps = prof.addXp(battle.xpGot)
         if (resUps > 0) {
-            for (let a = 0; a < prof.ATTACKS.length; a++)
+            for (let a = 0; a < prof.ATTACKS; a++)
                 if (prof.ATTACK_LEVEL[a] > oldLevel && prof.ATTACK_LEVEL[a] <= prof.level) {
-                    if (resUnlock == "") resUnlock = "NEW ATTACK: " + prof.ATTACKS[a]
-                    else resUnlock2 = "NEW ATTACK: " + prof.ATTACKS[a]
+                    if (resUnlock == "") resUnlock = txt.T("NEW ATTACK: ", "SERANGAN BARU: ") + prof.attackName(a)
+                    else resUnlock2 = txt.T("NEW ATTACK: ", "SERANGAN BARU: ") + prof.attackName(a)
                     prof.attack = a
                 }
         }
@@ -583,7 +614,8 @@ namespace mm {
 
     function renderResult(t: Image) {
         background(t)
-        ui.panel(t, 8, 6, 144, 104)
+        ui.panel(t, 6, 6, 148, 110)
+        ui.frame(t, 6, 6, 148, 110, art.BLUE)
         ui.center(t, resTitle, 11, battle.won || battle.mode != battle.MODE_ADVENTURE ? art.YELLOW : art.RED)
         let y = 22
         if (battle.mode == battle.MODE_ADVENTURE && battle.won) {
@@ -595,11 +627,11 @@ namespace mm {
             y += 10
         }
         if (resPlace >= 0) {
-            ui.center(t, "NEW HIGH SCORE! #" + (resPlace + 1), y, art.GREEN)
+            ui.center(t, txt.T("NEW HIGH SCORE! #", "MARKAH TINGGI BARU! #") + (resPlace + 1), y, art.GREEN)
             y += 10
         }
         if (resUps > 0) {
-            ui.center(t, "LEVEL UP!  Lv " + prof.level, y, (Math.idiv(ms | 0, 200) & 1) ? art.YELLOW : art.ORANGE)
+            ui.center(t, txt.T("LEVEL UP!  Lv ", "NAIK TAHAP!  Tp ") + prof.level, y, (Math.idiv(ms | 0, 200) & 1) ? art.YELLOW : art.ORANGE)
             y += 10
         }
         // xp bar
@@ -608,16 +640,16 @@ namespace mm {
         if (resUnlock != "") ui.small(t, resUnlock, 80 - resUnlock.length * 3, y, art.CYAN)
         if (resUnlock2 != "") ui.small(t, resUnlock2, 80 - resUnlock2.length * 3, y + 8, art.CYAN)
         if (battle.mode == battle.MODE_ADVENTURE && !battle.won)
-            ui.small(t, "Tip: try PRACTICE first!", 10, 100, art.LTGREY)
-        ui.hint(t, battle.mode == battle.MODE_ADVENTURE ? "A: next   B: map" : "A: again   B: menu")
+            ui.smallCenter(t, txt.T("Tip: try PRACTICE first!", "Tip: cuba LATIHAN dahulu!"), 106, art.LTGREY)
+        ui.hint(t, battle.mode == battle.MODE_ADVENTURE ? txt.T("A: NEXT   B: MAP", "A: SETERUSNYA   B: PETA") : txt.T("A: AGAIN   B: MENU", "A: LAGI   B: MENU"))
     }
 
     function keyResult(k: number) {
         if (battle.mode == battle.MODE_ADVENTURE) {
             if (k == ui.K_A) {
                 // the next stage (or the same one again if lost)
-                if (battle.won && stageSel < 7) stageSel++
-                else if (battle.won && stageSel == 7) {
+                if (battle.won && stageSel < prof.STAGES - 1) stageSel++
+                else if (battle.won && stageSel == prof.STAGES - 1) {
                     sfx.select()
                     setMode(M_WORLDS)
                     sel = Math.min(5, worldSel + 1)
@@ -648,37 +680,38 @@ namespace mm {
     function renderScores(t: Image) {
         background(t)
         if (scoresPage == 0) {
-            ui.header(t, "MY STATS")
-            ui.panel(t, 6, 17, 148, 92)
-            for (let i = 0; i < 6; i++) {
-                const y = 21 + i * 11
+            ui.header(t, txt.T("MY STATS", "STATISTIK SAYA"))
+            ui.panel(t, 6, 17, 148, 93)
+            for (let i = 0; i < 5; i++) {
+                const y = 22 + i * 11
                 const acc = prof.accuracy(i)
-                ui.small(t, maths.TOPIC_SHORT[i], 10, y, art.WHITE)
-                if (i < 5) {
-                    ui.bar(t, 44, y, 50, 6, acc, 100, acc >= 80 ? art.GREEN : acc >= 50 ? art.YELLOW : art.ORANGE)
-                    ui.small(t, acc + "% (" + prof.asked[i] + ")", 98, y, art.LTGREY)
-                }
+                ui.small(t, maths.topicShort(i), 10, y, art.WHITE)
+                ui.bar(t, 56, y, 44, 6, acc, 100, acc >= 80 ? art.GREEN : acc >= 50 ? art.YELLOW : art.ORANGE)
+                ui.small(t, acc + "%", 104, y, art.LTGREY)
+                ui.small(t, "" + prof.asked[i], 150 - ("" + prof.asked[i]).length * 6, y, art.GREY)
             }
-            ui.small(t, "MIX counts in each topic", 10, 76, art.GREY)
-            ui.small(t, "Stars " + prof.totalStars() + "/144   Combo " + prof.bestCombo, 10, 87, art.YELLOW)
-            ui.small(t, "Radio wins " + prof.wins + " of " + prof.battles, 10, 97, art.CYAN)
+            ui.small(t, txt.T("MIX counts in each topic", "CAMPUR dikira ikut topik"), 10, 76, art.GREY)
+            ui.small(t, txt.T("Stars ", "Bintang ") + prof.totalStars() + "/" + starsMax(), 10, 85, art.YELLOW)
+            ui.small(t, txt.T("Best combo ", "Kombo terbaik ") + prof.bestCombo, 10, 94, art.ORANGE)
+            ui.small(t, txt.T("Radio wins ", "Menang radio ") + prof.wins + "/" + prof.battles, 10, 103, art.CYAN)
         } else {
             const tp = scoresPage - 1
-            ui.header(t, "BEST: " + maths.TOPIC_NAMES[tp])
+            ui.header(t, txt.T("BEST: ", "TERBAIK: ") + maths.topicName(tp))
             prof.loadScores(tp)
             ui.panel(t, 10, 20, 140, 72)
-            if (prof.hsNames.length == 0) ui.center(t, "No scores yet!", 50, art.LTGREY)
+            if (prof.hsNames.length == 0) ui.center(t, txt.T("No scores yet!", "Belum ada markah!"), 50, art.LTGREY)
             for (let i = 0; i < prof.hsNames.length; i++) {
                 const y = 25 + i * 13
                 const c = i == 0 ? art.YELLOW : art.WHITE
                 t.print((i + 1) + ". " + prof.hsNames[i], 16, y, c, image.font8)
-                ui.small(t, "Lv" + prof.hsLevels[i], 94, y + 1, art.LTGREY)
+                ui.small(t, txt.T("Lv", "Tp") + prof.hsLevels[i], 94, y + 1, art.LTGREY)
                 const s = "" + prof.hsScores[i]
                 t.print(s, 145 - s.length * 6, y, c, image.font8)
             }
-            ui.small(t, "Endless mode scores", 24, 96, art.LTGREY)
+            ui.smallCenter(t, txt.T("Endless mode scores", "Markah mod Tanpa Henti"), 98, art.LTGREY)
         }
-        ui.hint(t, "</>: page " + (scoresPage + 1) + "/7   B: back")
+        ui.smallCenter(t, (scoresPage + 1) + " / 7", 113, art.LTGREY)
+        ui.hint(t, txt.T("LEFT/RIGHT: PAGE   B: BACK", "KIRI/KANAN: HALAMAN   B: KEMBALI"))
     }
 
     function keyScores(k: number) {
@@ -690,36 +723,38 @@ namespace mm {
     // ============================================================
     //  my hero
     // ============================================================
-    const HERO_ROWS = ["NAME", "BODY", "COLOR", "HAT", "POWER"]
+    function heroRow(i: number): string {
+        return txt.T(["NAME", "BODY", "COLOUR", "HAT", "POWER"][i], ["NAMA", "BADAN", "WARNA", "TOPI", "KUASA"][i])
+    }
 
     function renderHero(t: Image) {
         background(t)
-        ui.header(t, "MY HERO")
-        t.fillRect(4, 17, 46, 72, art.BLACK)
-        t.fillRect(4, 79, 46, 10, art.DKGREEN)
+        ui.header(t, txt.T("MY HERO", "WIRA SAYA"))
+        ui.box(t, 4, 17, 46, 72, art.PANEL)
+        t.fillRect(4, 79, 46, 10, art.GREEN)
         if (heroBig) t.drawTransparentImage(heroBig, 9, 25)
         ui.small(t, prof.name, 27 - prof.name.length * 3, 19, art.YELLOW)
-        ui.small(t, "Lv " + prof.level, 6, 91, art.WHITE)
-        ui.bar(t, 4, 99, 46, 5, prof.xp, prof.xpNeed(prof.level), art.YELLOW)
-        for (let i = 0; i < HERO_ROWS.length; i++) {
+        ui.small(t, txt.T("Lv ", "Tp ") + prof.level, 6, 92, art.WHITE)
+        ui.bar(t, 4, 100, 46, 5, prof.xp, prof.xpNeed(prof.level), art.YELLOW)
+        for (let i = 0; i < 5; i++) {
             const y = 17 + i * 17
             const on = i == sel
-            t.fillRect(54, y, 102, 14, on ? art.YELLOW : art.BLACK)
-            t.drawRect(54, y, 102, 14, art.WHITE)
-            const fg = on ? art.BLACK : art.WHITE
-            ui.small(t, HERO_ROWS[i], 57, y + 4, on ? art.BLACK : art.LTGREY)
+            ui.box(t, 54, y, 102, 14, on ? art.BLUE : art.PANEL)
+            const fg = on ? art.WHITE : art.LTGREY
+            ui.small(t, heroRow(i), 57, y + 4, on ? art.YELLOW : art.LTGREY)
             let v = ""
             if (i == 0) v = prof.name
-            else if (i == 1) v = prof.BODY_NAMES[prof.body]
-            else if (i == 3) v = prof.HAT_NAMES[prof.hat]
-            else if (i == 4) v = prof.ATTACKS[prof.attack]
+            else if (i == 1) v = prof.bodyName(prof.body)
+            else if (i == 3) v = prof.hatName(prof.hat)
+            else if (i == 4) v = prof.attackName(prof.attack)
             if (i == 2) {
                 t.fillRect(112, y + 3, 38, 8, prof.COLOURS[prof.colour])
-                t.drawRect(112, y + 3, 38, 8, fg)
+                t.drawRect(112, y + 3, 38, 8, art.WHITE)
             } else ui.small(t, v, 152 - v.length * 6, y + 4, fg)
         }
-        const tip = sel == 0 ? "A: change name" : sel == 4 ? "New power: Lv 3,6,10,15,20" : "</>: change   B: done"
-        ui.hint(t, tip)
+        const tip = sel == 0 ? txt.T("A: change your name", "A: tukar nama") : sel == 4 ? txt.T("New power: Lv 3,6,10,15,20", "Kuasa baru Tp 3,6,10,15,20") : txt.T("LEFT/RIGHT: change", "KIRI/KANAN: tukar")
+        ui.smallCenter(t, tip, 110, art.CYAN)
+        ui.hint(t, txt.T("B: DONE", "B: SIAP"))
     }
 
     function keyHero(k: number) {
@@ -733,8 +768,8 @@ namespace mm {
             else if (sel == 4) {
                 // only unlocked attacks
                 let a = prof.attack
-                for (let n = 0; n < 6; n++) {
-                    a = (a + 6 + d) % 6
+                for (let n = 0; n < prof.ATTACKS; n++) {
+                    a = (a + prof.ATTACKS + d) % prof.ATTACKS
                     if (prof.attackUnlocked(a)) break
                 }
                 prof.attack = a
@@ -762,32 +797,35 @@ namespace mm {
     // ============================================================
     function renderSettings(t: Image) {
         background(t)
-        ui.header(t, "SETTINGS")
-        ui.option(t, "LEVEL", prof.DIFF_NAMES[prof.diff], 20, sel == 0)
-        ui.option(t, "MUSIC", prof.musicOn ? "ON" : "OFF", 36, sel == 1)
-        ui.option(t, "TEACHER", prof.unlockAll ? "ALL OPEN" : "NORMAL", 52, sel == 2)
-        ui.item(t, "SWITCH PLAYER", 30, 70, 100, sel == 3)
+        ui.header(t, txt.T("SETTINGS", "TETAPAN"))
+        ui.option(t, txt.T("LEVEL", "TAHAP"), prof.diffName(prof.diff), 20, sel == 0)
+        ui.option(t, txt.T("MUSIC", "MUZIK"), prof.musicOn ? txt.T("ON", "HIDUP") : txt.T("OFF", "MATI"), 36, sel == 1)
+        ui.option(t, txt.T("TEACHER", "GURU"), prof.unlockAll ? txt.T("ALL OPEN", "SEMUA") : txt.T("NORMAL", "BIASA"), 52, sel == 2)
+        ui.option(t, txt.T("LANGUAGE", "BAHASA"), txt.T("ENGLISH", "MALAYSIA"), 68, sel == 3)
+        ui.item(t, txt.T("SWITCH PLAYER", "TUKAR PEMAIN"), 24, 86, 112, sel == 4)
         const help = [
-            "EASY = more time per sum",
-            "Background music on or off",
-            "ALL OPEN = all worlds open",
-            "Change to another student"
+            txt.T("EASY = more time per sum", "MUDAH = lebih masa"),
+            txt.T("Background music on or off", "Muzik latar: hidup/mati"),
+            txt.T("ALL OPEN = all worlds open", "SEMUA = semua dunia dibuka"),
+            txt.T("English or Bahasa Malaysia", "English / Bahasa Malaysia"),
+            txt.T("Change to another student", "Tukar kepada murid lain")
         ][sel]
-        t.fillRect(0, 96, 160, 9, art.BLACK)
-        ui.small(t, help, 80 - help.length * 3, 97, art.CYAN)
-        ui.hint(t, "</>: change   B: back")
+        t.fillRect(0, 106, 160, 10, art.PANEL)
+        ui.small(t, help, 80 - help.length * 3, 108, art.CYAN)
+        ui.hint(t, txt.T("LEFT/RIGHT: CHANGE   B: BACK", "KIRI/KANAN: UBAH   B: KEMBALI"))
     }
 
     function keySettings(k: number) {
-        if (k == ui.K_UP) { sel = (sel + 3) % 4; sfx.move() }
-        else if (k == ui.K_DOWN) { sel = (sel + 1) % 4; sfx.move() }
+        if (k == ui.K_UP) { sel = (sel + 4) % 5; sfx.move() }
+        else if (k == ui.K_DOWN) { sel = (sel + 1) % 5; sfx.move() }
         else if (k == ui.K_B) { prof.save(); sfx.back(); setMode(M_MENU); sel = 6 }
         else if (k == ui.K_LEFT || k == ui.K_RIGHT || k == ui.K_A) {
             const d = k == ui.K_LEFT ? -1 : 1
             if (sel == 0) prof.diff = (prof.diff + 3 + d) % 3
             else if (sel == 1) prof.musicOn = prof.musicOn ? 0 : 1
             else if (sel == 2) prof.unlockAll = prof.unlockAll ? 0 : 1
-            else if (sel == 3 && k == ui.K_A) {
+            else if (sel == 3) txt.lang = 1 - txt.lang
+            else if (sel == 4 && k == ui.K_A) {
                 prof.save()
                 sfx.select()
                 setMode(M_PROFILES)
@@ -804,32 +842,31 @@ namespace mm {
     // ============================================================
     function renderScan(t: Image) {
         background(t)
-        ui.header(t, "RADIO BATTLE")
+        ui.header(t, txt.T("RADIO BATTLE", "PERTEMPURAN RADIO"))
         const rooms = net.freshRooms()
         if (roomSel > rooms.length) roomSel = 0
         // row 0 = host my own room, then rooms heard
-        ui.item(t, "HOST A ROOM", 14, 18, 132, roomSel == 0)
+        ui.item(t, txt.T("HOST A ROOM", "BUKA BILIK"), 14, 18, 132, roomSel == 0)
         if (rooms.length == 0) {
             const dots = Math.idiv(ms | 0, 400) % 4
             let d = ""
             for (let i = 0; i < dots; i++) d += "."
-            ui.center(t, "Looking for rooms" + d, 44, art.WHITE)
-            ui.center(t, "One player hosts,", 62, art.LTGREY)
-            ui.center(t, "the others join.", 72, art.LTGREY)
+            ui.center(t, txt.T("Looking for rooms", "Mencari bilik") + d, 44, art.WHITE)
+            ui.center(t, txt.T("One player hosts,", "Seorang buka bilik,"), 62, art.LTGREY)
+            ui.center(t, txt.T("the others join.", "yang lain sertai."), 72, art.LTGREY)
         }
         for (let k = 0; k < rooms.length && k < 5; k++) {
             const r = rooms[k]
             const y = 34 + k * 14
             const on = roomSel == k + 1
-            t.fillRect(14, y, 132, 13, on ? art.YELLOW : art.BLACK)
-            t.drawRect(14, y, 132, 13, art.WHITE)
-            const fg = on ? art.BLACK : art.WHITE
-            t.print("JOIN " + net.roomNames[r], 18, y + 3, fg, image.font8)
-            const info = net.roomPhase[r] ? "BUSY" : net.roomCount[r] + "/4"
+            ui.box(t, 14, y, 132, 13, on ? art.BLUE : art.PANEL)
+            const fg = on ? art.WHITE : art.LTGREY
+            t.print(txt.T("JOIN ", "SERTAI ") + net.roomNames[r], 18, y + 3, fg, image.font8)
+            const info = net.roomPhase[r] ? txt.T("BUSY", "SIBUK") : net.roomCount[r] + "/4"
             t.print(info, 142 - info.length * 6, y + 3, net.roomPhase[r] ? art.RED : fg, image.font8)
         }
-        ui.small(t, "radio " + (net.heard % 1000), 100, 103, art.LTGREY)
-        ui.hint(t, "A: ok   B: back")
+        ui.small(t, "radio " + (net.heard % 1000), 100, 110, art.GREY)
+        ui.hint(t, txt.T("A: OK   B: BACK", "A: OK   B: KEMBALI"))
     }
 
     function keyScan(k: number) {
@@ -861,12 +898,12 @@ namespace mm {
     function renderJoining(t: Image) {
         background(t)
         ui.panel(t, 10, 36, 140, 44)
-        ui.center(t, "Joining " + joinName, 44, art.YELLOW)
+        ui.center(t, txt.T("Joining ", "Menyertai ") + joinName, 44, art.YELLOW)
         const dots = Math.idiv(ms | 0, 300) % 4
         let d = ""
         for (let i = 0; i < dots; i++) d += "."
-        ui.center(t, "Saying hello" + d, 60, art.WHITE)
-        ui.hint(t, "B: cancel")
+        ui.center(t, txt.T("Saying hello", "Menyapa") + d, 60, art.WHITE)
+        ui.hint(t, txt.T("B: CANCEL", "B: BATAL"))
     }
 
     function enterRoom() {
@@ -896,11 +933,11 @@ namespace mm {
             battle.render(t, versusHud)
             if (battle.finished()) {
                 ui.panel(t, 20, 26, 120, 30)
-                ui.center(t, "ALL MONSTERS BEATEN!", 31, art.GREEN)
-                ui.center(t, "Waiting for others...", 43, art.WHITE)
+                ui.center(t, txt.T("ALL MONSTERS BEATEN!", "SEMUA RAKSASA KALAH!"), 31, art.GREEN)
+                ui.center(t, txt.T("Waiting for others...", "Tunggu yang lain..."), 43, art.WHITE)
             }
             const s = Math.idiv(net.timeLeft, 60) + ":" + (net.timeLeft % 60 < 10 ? "0" : "") + (net.timeLeft % 60)
-            t.fillRect(66, 18, 28, 9, art.BLACK)
+            t.fillRect(66, 18, 28, 9, art.BG)
             t.print(s, 68, 19, net.timeLeft < 20 ? art.RED : art.WHITE, image.font5)
             return
         }
@@ -909,58 +946,57 @@ namespace mm {
             renderVersusResult(t)
             return
         }
-        ui.header(t, "ROOM OF " + net.names[0])
+        ui.header(t, txt.T("ROOM OF ", "BILIK ") + net.names[0])
         // players
         for (let i = 0; i < net.MAX; i++) {
             const x = 4 + i * 39
-            t.fillRect(x, 17, 36, 40, net.used[i] ? (i == net.mySlot ? art.PURPLE : art.BLACK) : art.GREY)
-            t.drawRect(x, 17, 36, 40, art.WHITE)
+            ui.box(t, x, 17, 36, 40, net.used[i] ? (i == net.mySlot ? art.BLUE : art.PANEL) : art.GREY)
             if (net.used[i]) {
                 if (net.looks[i]) t.drawTransparentImage(net.looks[i], x + 12, 19)
                 ui.small(t, net.names[i], x + 18 - net.names[i].length * 3, 39, art.WHITE)
-                ui.small(t, "Lv" + net.levels[i], x + 9, 48, art.YELLOW)
+                ui.small(t, txt.T("Lv", "Tp") + net.levels[i], x + 9, 48, art.YELLOW)
             } else ui.small(t, "...", x + 9, 33, art.LTGREY)
         }
         if (ph == net.P_COUNT) {
             const c = Math.idiv(net.countMs + 999, 1000)
             ui.panel(t, 40, 64, 80, 36)
-            ui.center(t, "GET READY!", 68, art.YELLOW)
+            ui.center(t, txt.T("GET READY!", "BERSEDIA!"), 68, art.YELLOW)
             if (c > 0) ui.shadowCenter(t, "" + c, 82, art.WHITE)
             return
         }
         // settings
         const host = net.role == net.HOST
-        const rows = ["TOPIC", "LEVEL", "MONSTERS", "TIMER"]
-        const vals = [maths.TOPIC_SHORT[net.topic], "" + net.level, "" + net.goal, TIMER_NAMES[net.timerIdx]]
+        const rows = [txt.T("TOPIC", "TOPIK"), txt.T("LEVEL", "TAHAP"), txt.T("MONSTERS", "RAKSASA"), txt.T("TIMER", "MASA")]
+        const vals = [maths.topicShort(net.topic), "" + net.level, "" + net.goal, timerName(net.timerIdx)]
         for (let i = 0; i < 4; i++) {
-            const y = 60 + i * 12
+            const y = 60 + i * 13
             const on = host && sel == i
-            t.fillRect(8, y, 144, 11, on ? art.YELLOW : art.BLACK)
-            const fg = on ? art.BLACK : art.WHITE
+            ui.box(t, 8, y, 144, 12, on ? art.BLUE : art.PANEL)
+            const fg = on ? art.WHITE : art.LTGREY
             ui.small(t, rows[i], 12, y + 2, fg)
             t.print(vals[i], 110 - vals[i].length * 3, y + 2, fg, image.font8)
         }
-        ui.hint(t, host ? (net.slotCount() < 2 ? "Waiting for players..." : "A: START!   B: close room") : "Host picks.   B: leave")
+        ui.hint(t, host ? (net.slotCount() < 2 ? txt.T("WAITING FOR PLAYERS...   B: CLOSE", "MENUNGGU PEMAIN...   B: TUTUP") : txt.T("A: START!   B: CLOSE ROOM", "A: MULA!   B: TUTUP BILIK")) : txt.T("THE HOST PICKS.   B: LEAVE", "HOS MEMILIH.   B: KELUAR"))
     }
 
     function renderVersusResult(t: Image) {
-        ui.header(t, "BATTLE RESULTS")
+        ui.header(t, txt.T("BATTLE RESULTS", "KEPUTUSAN"))
         const order = net.ranking()
         for (let k = 0; k < order.length; k++) {
             const i = order[k]
             const y = 17 + k * 20
-            t.fillRect(6, y, 148, 18, i == net.mySlot ? art.PURPLE : art.BLACK)
-            t.drawRect(6, y, 148, 18, k == 0 ? art.YELLOW : art.GREY)
+            ui.box(t, 6, y, 148, 18, i == net.mySlot ? art.BLUE : art.PANEL)
+            if (k == 0) ui.frame(t, 6, y, 148, 18, art.YELLOW)
             t.print("" + (k + 1), 10, y + 5, k == 0 ? art.YELLOW : art.WHITE, image.font8)
             if (net.looks[i]) t.drawTransparentImage(net.looks[i], 18, y)
             t.print(net.names[i], 32, y + 2, art.WHITE, image.font8)
             const acc = net.askedN[i] > 0 ? Math.idiv(net.rightN[i] * 100, net.askedN[i]) : 0
-            ui.small(t, net.defeated[i] + " monsters  " + acc + "%", 32, y + 11, art.LTGREY)
+            ui.small(t, net.defeated[i] + txt.T(" monsters  ", " raksasa  ") + acc + "%", 32, y + 11, art.LTGREY)
             if (k == 0) t.drawTransparentImage(art.crown, 80, y + 3)
             const s = "" + net.score[i]
             t.print(s, 150 - s.length * 6, y + 5, art.YELLOW, image.font8)
         }
-        ui.hint(t, net.role == net.HOST ? "A: back to the room" : "Waiting for the host...")
+        ui.hint(t, net.role == net.HOST ? txt.T("A: BACK TO THE ROOM", "A: KEMBALI KE BILIK") : txt.T("WAITING FOR THE HOST...", "MENUNGGU HOS..."))
     }
 
     function keyRoom(k: number) {
@@ -994,7 +1030,7 @@ namespace mm {
         else if (k == ui.K_LEFT || k == ui.K_RIGHT) {
             const d = k == ui.K_LEFT ? -1 : 1
             if (sel == 0) net.topic = (net.topic + 6 + d) % 6
-            else if (sel == 1) net.level = (net.level + 7 + d) % 8 + 1
+            else if (sel == 1) net.level = (net.level - 1 + maths.MAX_LEVEL + d) % maths.MAX_LEVEL + 1
             else if (sel == 2) {
                 const gi = GOALS.indexOf(net.goal)
                 net.goal = GOALS[(gi + 4 + d) % 4]
@@ -1034,7 +1070,7 @@ namespace mm {
     function updateRoom(dt: number) {
         net.update(dt)
         if (net.role == net.NONE) {
-            showMsg(net.kicked || "Disconnected")
+            showMsg(net.kicked || txt.T("Disconnected", "Terputus"))
             return
         }
         const ph = net.phase
@@ -1103,8 +1139,9 @@ namespace mm {
     function renderMsg(t: Image) {
         background(t)
         ui.panel(t, 6, 40, 148, 36)
-        ui.center(t, msgText, 50, art.WHITE)
-        ui.hint(t, "A: ok")
+        ui.frame(t, 6, 40, 148, 36, art.RED)
+        ui.center(t, msgText, 54, art.WHITE)
+        ui.hint(t, txt.T("A: OK", "A: OK"))
     }
 
     // ============================================================
@@ -1123,7 +1160,7 @@ namespace mm {
         } else if (mode == M_JOINING) {
             net.update(dt)
             if (net.role == net.CLIENT) enterRoom()
-            else if (net.role == net.NONE) showMsg(net.kicked || "No answer")
+            else if (net.role == net.NONE) showMsg(net.kicked || txt.T("No answer", "Tiada jawapan"))
         } else if (mode == M_ROOM) updateRoom(dt)
     }
 
@@ -1148,21 +1185,15 @@ namespace mm {
             case M_MSG: renderMsg(t); break
         }
         if (flashT > 0) {
-            t.fillRect(0, 100, 160, 11, art.RED)
-            t.print(flashText, 80 - flashText.length * 3, 102, art.WHITE, image.font5)
+            t.fillRect(0, 108, 160, 11, art.RED)
+            t.print(flashText, 80 - flashText.length * 3, 111, art.WHITE, image.font5)
         }
     }
 
     export function key(k: number) {
         if (busy) return
         switch (mode) {
-            case M_TITLE:
-                if (k == ui.K_A) {
-                    sfx.select()
-                    setMode(M_PROFILES)
-                    sel = prof.slot
-                }
-                break
+            case M_TITLE: keyTitle(k); break
             case M_PROFILES: keyProfiles(k); break
             case M_MENU: keyMenu(k); break
             case M_WORLDS: keyWorlds(k); break
@@ -1201,7 +1232,8 @@ namespace mm {
             paused = !paused
             pauseSel = 0
             sfx.move()
-        } else if (mode == M_ROOM && net.phase == net.P_PLAY) {
+        } else if (mode == M_PROFILES) key(ui.K_MENU)
+        else if (mode == M_ROOM && net.phase == net.P_PLAY) {
             // leaving in the middle of a radio battle
             net.leave()
             sfx.left()
@@ -1227,11 +1259,6 @@ namespace mm {
         prof.loadGlobal()
         prof.load(prof.slot)
         refreshHero()
-        logo1 = ui.bigText("MATHS", art.YELLOW, 3)
-        logo2 = ui.bigText("MONSTER", art.GREEN, 3)
-        logo3 = ui.bigText("BATTLE", art.RED, 2)
-        logoS = [ui.bigText("MATHS", art.BLACK, 3), ui.bigText("MONSTER", art.BLACK, 3), ui.bigText("BATTLE", art.BLACK, 2)]
-        titleMon = [art.monster(0, art.GREEN, false), art.monster(3, art.PURPLE, false), art.monster(4, art.ORANGE, false)]
         lastTime = game.runtime()
         scene.createRenderable(0, function (t: Image, cam: scene.Camera) {
             render(t)

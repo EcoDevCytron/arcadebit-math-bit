@@ -1,24 +1,36 @@
 // ============================================================
-//  MATHS MONSTER BATTLE - profiles, progress and high scores
+//  MATH:BIT - profiles, progress and high scores
 //
 //  3 student profiles per console. Each keeps its own name,
-//  hero, level + XP, stars for all 48 adventure stages and
+//  hero, level + XP, stars for all 72 adventure stages and
 //  how many questions were right in each topic.
+//  Keys start with "mb_" (the old Maths Monster Battle used
+//  "mm_"; its saves are not read, as the stages changed).
 // ============================================================
 
 namespace prof {
     const VERSION = 1
     export const SLOTS = 3
     export const WORLDS = 6
-    export const STAGES = 8
+    export const STAGES = 12
 
     export const COLOURS = [art.RED, art.ORANGE, art.YELLOW, art.GREEN, art.CYAN, art.BLUE, art.PURPLE, art.PINK]
-    export const BODY_NAMES = ["KID", "ROBOT", "CAT", "BLOB"]
-    export const HAT_NAMES = ["NONE", "CAP", "CROWN", "FLOWER"]
-    export const DIFF_NAMES = ["EASY", "NORMAL", "HARD"]
+    export function bodyName(i: number): string {
+        return txt.T(["KID", "ROBOT", "CAT", "BLOB"][i], ["BUDAK", "ROBOT", "KUCING", "GUMPAL"][i])
+    }
+    export function hatName(i: number): string {
+        return txt.T(["NONE", "CAP", "CROWN", "FLOWER"][i], ["TIADA", "TOPI", "MAHKOTA", "BUNGA"][i])
+    }
+    export function diffName(i: number): string {
+        return txt.T(["EASY", "NORMAL", "HARD"][i], ["MUDAH", "BIASA", "SUKAR"][i])
+    }
 
     // attacks you unlock as you level up
-    export const ATTACKS = ["SWORD", "FIREBALL", "LIGHTNING", "ICE STORM", "STAR BEAM", "METEOR"]
+    export const ATTACKS = 6
+    export function attackName(i: number): string {
+        return txt.T(["SWORD", "FIREBALL", "LIGHTNING", "ICE STORM", "STAR BEAM", "METEOR"][i],
+            ["PEDANG", "BOLA API", "KILAT", "RIBUT AIS", "SINAR BINTANG", "METEOR"][i])
+    }
     export const ATTACK_LEVEL = [1, 3, 6, 10, 15, 20]
 
     // ---------------- global settings ----------------
@@ -43,7 +55,7 @@ namespace prof {
     export let asked: number[] = [0, 0, 0, 0, 0, 0]
 
     function key(i: number): string {
-        return "mm_p" + i
+        return "mb_p" + i
     }
 
     function clearProfile() {
@@ -54,7 +66,7 @@ namespace prof {
         level = 1
         xp = 0
         attack = 0
-        diff = 1
+        diff = 0
         bestCombo = 0
         wins = 0
         battles = 0
@@ -68,18 +80,20 @@ namespace prof {
         slot = 0
         musicOn = 1
         unlockAll = 0
-        if (settings.exists("mm_cfg")) {
-            const p = settings.readString("mm_cfg").split(",")
-            if (p.length >= 4 && parseInt(p[0]) == VERSION) {
+        txt.lang = txt.EN
+        if (settings.exists("mb_cfg")) {
+            const p = settings.readString("mb_cfg").split(",")
+            if (p.length >= 5 && parseInt(p[0]) == VERSION) {
                 slot = Math.clamp(0, SLOTS - 1, parseInt(p[1]))
                 musicOn = parseInt(p[2])
                 unlockAll = parseInt(p[3])
+                txt.lang = parseInt(p[4]) == txt.MS ? txt.MS : txt.EN
             }
         }
     }
 
     export function saveGlobal() {
-        settings.writeString("mm_cfg", [VERSION, slot, musicOn, unlockAll].join(","))
+        settings.writeString("mb_cfg", [VERSION, slot, musicOn, unlockAll, txt.lang].join(","))
     }
 
     export function exists(i: number): boolean {
@@ -163,8 +177,11 @@ namespace prof {
     }
 
     export function title(): string {
-        const T = ["NUMBER NEWBIE", "SUM SCOUT", "MATH KNIGHT", "FRACTION FIGHTER", "NUMBER NINJA",
-            "MATHS WIZARD", "MONSTER MASTER", "MATHS LEGEND"]
+        const T = txt.lang == txt.MS ?
+            ["PEMULA NOMBOR", "PENGAKAP HITUNG", "KESATRIA MATEMATIK", "PEJUANG PECAHAN", "NINJA NOMBOR",
+                "AHLI SIHIR MATEMATIK", "PAKAR RAKSASA", "LEGENDA MATEMATIK"] :
+            ["NUMBER NEWBIE", "SUM SCOUT", "MATH KNIGHT", "FRACTION FIGHTER", "NUMBER NINJA",
+                "MATH WIZARD", "MONSTER MASTER", "MATH LEGEND"]
         const L = [1, 3, 6, 10, 15, 20, 30, 40]
         let k = 0
         for (let i = 0; i < L.length; i++) if (level >= L[i]) k = i
@@ -219,7 +236,7 @@ namespace prof {
         hsNames = []
         hsScores = []
         hsLevels = []
-        const k = "mm_hs" + t
+        const k = "mb_hs" + t
         if (!settings.exists(k)) return
         const rows = settings.readString(k).split(";")
         for (let i = 0; i < rows.length; i++) {
@@ -251,7 +268,7 @@ namespace prof {
         }
         const rows: string[] = []
         for (let i = 0; i < hsNames.length; i++) rows.push(hsNames[i] + ":" + hsScores[i] + ":" + hsLevels[i])
-        settings.writeString("mm_hs" + t, rows.join(";"))
+        settings.writeString("mb_hs" + t, rows.join(";"))
         return place
     }
 }

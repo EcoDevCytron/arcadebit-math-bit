@@ -1,7 +1,7 @@
 {
-    "name": "Maths Monster Battle",
+    "name": "math-bit",
     "version": "1.0.0",
-    "description": "Answer maths questions to defeat monsters - with radio battles, for the Cytron ARCADE:BIT",
+    "description": "MATH:BIT - answer maths questions to beat monsters, with radio battles, for the Cytron ARCADE:BIT",
     "dependencies": {
         "hw---arcadebit": "file:hw/arcadebit",
         "radio": "*",
@@ -9,6 +9,8 @@
     },
     "files": [
         "art.ts",
+        "logo.ts",
+        "txt.ts",
         "maths.ts",
         "save.ts",
         "sfx.ts",
@@ -26,19 +28,19 @@
     "palette": [
         "#000000",
         "#ffffff",
-        "#e43b44",
-        "#f77622",
-        "#fee761",
-        "#63c74d",
-        "#265c42",
-        "#2ce8f5",
-        "#3b6ed9",
-        "#9b4fd1",
-        "#ff6fae",
+        "#e5383b",
+        "#12a6dd",
+        "#ffd43b",
+        "#35d05a",
+        "#ff6fb5",
+        "#f29a1a",
+        "#8a5cf6",
+        "#4b535d",
+        "#a7b0ba",
+        "#2b3a55",
+        "#16213a",
+        "#9be8ff",
         "#f2c19e",
-        "#7a4a2a",
-        "#c2c3d4",
-        "#6d6d84",
-        "#1b1b26"
+        "#000000"
     ]
 }

@@ -1,5 +1,5 @@
 // ============================================================
-//  MATHS MONSTER BATTLE - sounds and music (all original)
+//  MATH:BIT - sounds and music (all original)
 // ============================================================
 
 namespace sfx {
