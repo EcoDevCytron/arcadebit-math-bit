@@ -1,29 +1,33 @@
 // ============================================================
-//  MATHS MONSTER BATTLE - pixel art
+//  MATH:BIT - pixel art
+//  Colours are the Cytron Education palette (same as THINK:LAB
+//  and BIT:QUEST, so the logo in logo.ts keeps its colours),
+//  plus a skin tone.
 //  Letters:  W white  R red     O orange  Y yellow  G green
-//            g dark green  c cyan  B blue  P purple  p pink
-//            K skin   N brown   L light grey  D grey  X black
+//            c sky    B blue    P purple  p pink    K skin
+//            N hair (dark grey)  L light grey  D grey  X black
 //            Q = the player's chosen colour   . = see-through
 // ============================================================
 
 namespace art {
     export const WHITE = 1
     export const RED = 2
-    export const ORANGE = 3
+    export const BLUE = 3        // Cytron blue
     export const YELLOW = 4
     export const GREEN = 5
-    export const DKGREEN = 6
-    export const CYAN = 7
-    export const BLUE = 8
-    export const PURPLE = 9
-    export const PINK = 10
-    export const SKIN = 11
-    export const BROWN = 12
-    export const LTGREY = 13
-    export const GREY = 14
+    export const PINK = 6
+    export const ORANGE = 7      // Cytron orange
+    export const PURPLE = 8
+    export const GREY = 9
+    export const LTGREY = 10
+    export const PANEL = 11      // panels on the navy background
+    export const BG = 12         // Cytron Education navy
+    export const CYAN = 13       // sky blue
+    export const SKIN = 14
     export const BLACK = 15
 
-    const KEYS = ".WROYGgcBPpKNLDX"
+    // index = palette colour
+    const KEYS = ".WRBYGpOPDL..cKX"
 
     export function pic(rows: string[], custom: number): Image {
         const h = rows.length
@@ -35,6 +39,7 @@ namespace art {
             for (let x = 0; x < w; x++) {
                 const ch = r.charAt(x)
                 if (ch == "Q") im.setPixel(x, y, custom)
+                else if (ch == "N") im.setPixel(x, y, GREY)
                 else {
                     const c = KEYS.indexOf(ch)
                     if (c > 0) im.setPixel(x, y, c)

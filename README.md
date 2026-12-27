@@ -1,13 +1,23 @@
-# Maths Monster Battle
+# MATH:BIT
 
-A maths learning game for the micro:bit V2 in an ARCADE:BIT console. Answer maths questions to defeat monsters. Play alone through a 48-stage adventure, or battle up to 3 classmates over the micro:bit radio.
+A maths learning game by Cytron Education, for the micro:bit V2 in an ARCADE:BIT console. Answer maths questions to beat monsters. Play alone through a 72-stage adventure, or battle up to 3 classmates over the micro:bit radio. All screens are in **English** or **Bahasa Malaysia**.
 
-Topics: **addition, subtraction, times tables, negative numbers and fractions**, plus a **mixed** world. Each topic has 8 skill levels that build on each other.
+Topics: **addition, subtraction, times tables, negative numbers and fractions**, plus a **mixed** world. Each topic has 12 small steps, and each step adds only one new idea.
+
+MATH:BIT used to be called *Maths Monster Battle*. See [What changed from Maths Monster Battle](#what-changed-from-maths-monster-battle).
+
+| | | |
+|---|---|---|
+| ![Home](docs/screenshots/01_home.png) | ![Home in BM](docs/screenshots/02_home_bm.png) | ![Players](docs/screenshots/03_players.png) |
+| ![Menu](docs/screenshots/04_menu.png) | ![Worlds](docs/screenshots/05_worlds.png) | ![Stages](docs/screenshots/06_stages.png) |
+| ![Stage info](docs/screenshots/07_stage_info.png) | ![Battle](docs/screenshots/08_battle.png) | ![The answer](docs/screenshots/09_answer.png) |
+| ![Practice](docs/screenshots/10_practice.png) | ![My stats](docs/screenshots/11_my_stats.png) | ![My hero](docs/screenshots/12_my_hero.png) |
+| ![Settings](docs/screenshots/13_settings.png) | ![Worlds in BM](docs/screenshots/14_worlds_bm.png) | |
 
 ## Put it on the console
 
 1. Plug the micro:bit into the PC. It shows up as a drive called **MICROBIT**.
-2. Copy **MathsMonster-ARCADEBIT.hex** onto that drive.
+2. Copy **MathBit-ARCADEBIT.hex** onto that drive.
 3. For radio battles, copy the same file onto every console that will play.
 
 Flashing replaces the game that's on the micro:bit, along with its saves. Back up first with ArcadeBit Save Keeper if you want to keep them.
@@ -16,8 +26,8 @@ Flashing replaces the game that's on the micro:bit, along with its saves. Back u
 
 - A question appears with **4 answers**, one on each D-pad direction (up, left, right, down). Press the direction of the answer you think is right.
 - **Right answer:** your hero attacks the monster.
-- **Wrong answer, or time runs out:** the monster attacks you. The game then shows the correct answer in green (and your choice in red) so you can learn it. Press A to carry on.
-- **Health bars:** yours is top left, the monster's top right. You get a little health back after each monster.
+- **Wrong answer, or time runs out:** the monster attacks you. The game then shows the correct answer in green (and your choice in red). It **stays on the screen until you press A**, so there is time to understand it. (In a radio battle it moves on by itself after a moment.)
+- **Health bars:** yours is top left, the monster's top right. You get some health back after each monster.
 - **Time limit:** the bar under the question. It turns yellow, then red, and ticks in the last 3 seconds.
 - **Speed bonus:** answer quickly for up to +5 damage.
 - **Combos:** answers in a row multiply your damage.
@@ -30,39 +40,41 @@ Flashing replaces the game that's on the micro:bit, along with its saves. Back u
 
 | Button | What it does |
 |---|---|
-| Up / Left / Right / Down | Pick an answer |
-| A | Continue after seeing the correct answer; OK in menus |
+| Up / Left / Right / Down | Pick an answer; move in menus |
+| A | OK; carry on after seeing the correct answer |
 | B | Back |
-| MENU | Pause (continue, or quit) |
+| MENU | Pause in a battle (continue, or quit). On the players screen: back to the home screen |
+
+The help line at the bottom of the ARCADE:BIT screen always shows the buttons for the current screen.
 
 ## Game modes
 
 | Mode | What it is |
 |---|---|
-| **ADVENTURE** | 6 worlds with 8 stages each (48 stages). Every stage has 3 monsters, and stage 8 of each world is a boss. Win a stage to open the next one; beat a boss to open the next world. Earn up to 3 stars per stage (144 in all). |
-| **ENDLESS** | Monsters keep coming and get harder as you go. How long can you last? The top 5 scores for each topic are saved with players' names. |
+| **ADVENTURE** | 6 worlds with 12 stages each (72 stages). Every stage has 3 monsters, and stage 12 of each world is a boss. Win a stage to open the next one; beat a boss to open the next world. Earn up to 3 stars per stage (216 in all). |
+| **ENDLESS** | Monsters keep coming and slowly get harder. How long can you last? The top 5 scores for each topic are saved with players' names. |
 | **PRACTICE** | No losing, just learning. Choose the topic, level, timer and, for times tables, a single table. |
-| **RADIO BATTLE** | 2 to 4 players race to defeat monsters (see below). |
+| **RADIO BATTLE** | 2 to 4 players race to beat monsters (see below). |
 
 ### The worlds and what they teach
 
-| World | Topic | Levels 1 to 8 |
+| World | Topic | Levels 1 to 12 |
 |---|---|---|
-| 1. Plus Meadow | Addition | within 10, within 20, 2-digit + 1-digit, 2-digit no carry, 2-digit with carry, 3-digit + 2-digit, three numbers, missing numbers |
-| 2. Minus Swamp | Subtraction | within 10, within 20, 2-digit - 1-digit, no borrowing, with borrowing, 3-digit - 2-digit, 3-digit - 3-digit, missing numbers |
-| 3. Times Tower | Times tables | 2 and 10, 5, 3, 4, 6, 7 and 8, 9/11/12, all tables + division (? x 8 = 56) |
-| 4. Frozen Caves | Negative numbers | -3 + 5, 3 - 7, -4 - 3, 5 + (-8), 4 - (-3), bigger numbers, multiplying negatives, smallest/biggest |
-| 5. Fraction Forest | Fractions | 1/2 of a number, unit fractions of a number, equivalent fractions, adding, subtracting, simplifying, 3/4 of a number, adding halves/quarters/sixths |
-| 6. Chaos Volcano | Mixed | a bit of everything |
+| 1. Plus Meadow | Addition | within 5, within 10, make 10 (7 + ? = 10), within 20, cross over 10 (8 + 5), add tens (30 + 20), 2-digit + 1-digit, the same with carrying, 2-digit + 2-digit, the same with carrying, three small numbers, missing numbers |
+| 2. Minus Swamp | Subtraction | within 5, within 10, take away from 10, within 20, back over 10 (13 - 5), take away tens, 2-digit - 1-digit, the same with borrowing, 2-digit - 2-digit, the same with borrowing, bigger numbers, missing numbers |
+| 3. Times Tower | Times tables | 2 x 1 to 2 x 5, the 10, 5 and 2 times tables, 2/5/10 mixed, then the 3, 4, 6, 7, 8 and 9 times tables, all tables (up to x 10) |
+| 4. Frozen Caves | Negative numbers | smallest number, count back past 0 (2 - 4), -3 + 5, 3 - 7, biggest number, -4 - 3, add a negative, take a negative, mixed within 10, mixed within 20, two negatives, multiply negatives |
+| 5. Fraction Forest | Fractions | half of a number, half of bigger numbers, a quarter, 1/3, 1/5 and 1/10 of a number, equal to a half (1/2 = ?/6), equal fractions, add fractions, take away fractions, bigger bottom numbers, simplify, 3/4 of a number, mixed bottom numbers |
+| 6. Chaos Volcano | Mixed | a bit of everything, at the same step |
 
-Every topic level also mixes in a little of the earlier levels for review. The wrong answers are built from common mistakes, such as adding the bottom numbers of fractions, forgetting to carry, or getting the sign wrong. That way a correct answer shows real understanding, not guessing.
+About 1 question in 4 goes back to one of the 3 steps before, for practice. The wrong answers are built from common mistakes, such as adding the bottom numbers of fractions, forgetting to carry, or getting the sign wrong. Outside the negative numbers world, no answer is ever below zero.
 
 ### Stars
 
-| Stars | Accuracy in the stage (when you win) |
+| Stars | Right answers in the stage (when you win) |
 |---|---|
-| 3 | 90% or more |
-| 2 | 70% or more |
+| 3 | 80% or more |
+| 2 | 60% or more |
 | 1 | You won |
 
 ## Radio battle
@@ -74,7 +86,7 @@ Every topic level also mixes in a little of the earlier levels for review. The w
    | Setting | Choices |
    |---|---|
    | Topic | Any of the 6 topics |
-   | Level | 1 to 8 |
+   | Level | 1 to 12 |
    | Monsters | 3, 5, 8 or 10 |
    | Timer | 30s, 20s, 15s, 10s or 5s per question |
 
@@ -83,6 +95,8 @@ Every topic level also mixes in a little of the earlier levels for review. The w
 6. **Combo attacks:** every 3 right answers in a row sends an attack that hurts every rival. If your health runs out, you are knocked out for 3 seconds, then you carry on.
 7. The first player to beat all the monsters wins. If nobody finishes in 3 minutes, whoever has beaten the most monsters wins.
 8. The results screen ranks everyone by monsters beaten and points, with each player's accuracy. The host presses A to go back to the room for a rematch.
+
+Every console in a battle must run MATH:BIT. It does not join rooms from the old Maths Monster Battle.
 
 The micro:bit LEDs show your player number in the room. On the room list, the small "radio" number counts messages heard. If it stays at 0 while someone is hosting, that console is out of range or isn't running the game.
 
@@ -97,9 +111,9 @@ Every right answer gives XP. Combos, stage wins, stars and radio battle wins giv
 | 6 | Math Knight | Lightning |
 | 10 | Fraction Fighter | Ice Storm |
 | 15 | Number Ninja | Star Beam |
-| 20 | Maths Wizard | Meteor |
+| 20 | Math Wizard | Meteor |
 | 30 | Monster Master | |
-| 40 | Maths Legend | |
+| 40 | Math Legend | |
 
 Choose your attack in **MY HERO**, where you can also change your name, body (Kid, Robot, Cat, Blob), colour and hat.
 
@@ -113,10 +127,29 @@ Choose your attack in **MY HERO**, where you can also change your name, body (Ki
 
   | Setting | What it does |
   |---|---|
-  | LEVEL | Easy / Normal / Hard. Changes the time per question (25s / 15s / 10s in adventure, more for harder stages and fractions) and how hard monsters hit |
+  | LEVEL | Easy / Normal / Hard (see the table below). New players start on Easy |
   | MUSIC | Music on or off |
   | TEACHER | ALL OPEN unlocks every world and stage, so a class can jump straight to the topic being taught |
+  | LANGUAGE | English or Bahasa Malaysia (also on the home screen) |
   | SWITCH PLAYER | Change to another profile |
+
+  | | Easy | Normal | Hard |
+  |---|---|---|---|
+  | Time per question (adventure) | 30s | 20s | 12s |
+  | Right answers to beat a monster | 2 | 3 | 4 |
+  | Right answers to beat a boss | 4 | 6 | 8 |
+  | Health lost for a wrong answer | 10 | 15 | 22 |
+
+  Stages 7 to 12, fractions and the mixed world each add 5 seconds per question.
+
+## What changed from Maths Monster Battle
+
+- **New name and look:** MATH:BIT, with the Cytron Education home screen and colours (like THINK:LAB and BIT:QUEST), and an English / Bahasa Malaysia switch.
+- **Gentler steps:** each topic has 12 levels instead of 8. The new early levels use small numbers (within 5, within 10, make 10, add tens), the times tables come one at a time and stop at x 10, and 3-digit sums and division are gone.
+- **Easier battles:** fewer right answers needed per monster, smaller boss health, softer monster hits, more time per question and more healing between monsters. New players start on Easy.
+- **Time to learn:** after a wrong answer, the correct answer stays on the screen until A is pressed.
+- **Stars:** 3 stars from 80% right (was 90%), 2 stars from 60% (was 70%).
+- **Saves start fresh:** the stages changed, so saves use new names and old Maths Monster Battle progress is not read.
 
 ## Building from source
 
@@ -124,15 +157,20 @@ This project uses MakeCode Arcade (pxt-arcade 4.2.1), the `radio` package, and t
 
 ```
 npm run setup     # first time only
-npm run build     # makes MathsMonster-ARCADEBIT.hex
+npm run build     # makes MathBit-ARCADEBIT.hex
+npm test          # the logic tests below
 ```
 
 | File | What's in it |
 |---|---|
-| `maths.ts` | The question maker: 6 topics x 8 levels, tempting wrong answers, seeded random |
+| `maths.ts` | The question maker: 6 topics x 12 levels, tempting wrong answers, seeded random |
 | `battle.ts` | The battle screen: health, timer, combos, attack effects, showing the correct answer |
 | `net.ts` | Radio battles: rooms, same-seed questions, live progress, combo attacks |
-| `save.ts` | Profiles, XP and levels, stars, accuracy, high scores |
-| `main.ts` | Title, profiles, world map, modes, settings, radio room |
-| `art.ts` | Heroes, monsters, icons |
-| `sfx.ts`, `leds.ts`, `ui.ts` | Sound and music, micro:bit LEDs, drawing helpers |
+| `save.ts` | Profiles, XP and levels, stars, accuracy, high scores, settings |
+| `main.ts` | Home screen, profiles, world map, modes, settings, radio room |
+| `txt.ts` | The English / Bahasa Malaysia switch and word wrapping |
+| `ui.ts` | Drawing helpers in the Cytron Education style, tiny font for the help line |
+| `art.ts`, `logo.ts` | Colours, heroes, monsters, icons; the Cytron Education logo |
+| `sfx.ts`, `leds.ts` | Sound and music, micro:bit LEDs |
+
+`tests/logic.test.js` runs the game's code in Node. It checks over 100,000 questions in both languages: the marked answer is right, every wrong answer is really wrong, the early levels use small numbers, and everything fits on the screen. It also plays through every screen in English and Bahasa Malaysia looking for anything drawn off the screen, and plays a whole stage to check stars, unlocking and the wait for A. `tests/sim-steps.json` with `tests/tour-hooks.ts` makes the screenshots in the MakeCode simulator.

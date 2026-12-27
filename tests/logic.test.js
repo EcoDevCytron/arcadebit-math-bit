@@ -1,0 +1,292 @@
+// MATH:BIT logic tests: run the game's TypeScript in Node with small fakes.
+// Usage: node tests/logic.test.js <game dir> <path to pxt-core/built/web/typescript.js>
+// Checks: tens of thousands of questions in both languages (the marked answer is right,
+// every wrong answer is really wrong, the numbers stay small in the early levels, and
+// everything fits on the screen), saves, every screen in English and Bahasa Malaysia stays
+// on the screen, a full adventure stage played through, and the right answer waits for A.
+const fs = require("fs"), path = require("path"), vm = require("vm")
+const root = process.argv[2] || "."
+const ts = require(path.resolve(process.argv[3] || "node_modules/pxt-core/built/web/typescript.js"))
+let fails = 0, oks = 0
+function check(c, m) { if (!c) { fails++; if (fails < 60) console.log("FAIL: " + m) } else oks++ }
+
+// ---------- fakes ----------
+let now = 0
+const problems = []       // things drawn off the screen
+let where = ""            // which screen is being drawn (for messages)
+const font8 = { charWidth: 6, charHeight: 8 }
+const font5 = { charWidth: 6, charHeight: 5 }
+class FakeImage {
+    constructor(w, h) { this.width = w; this.height = h }
+    print(s, x, y, col, font) {
+        const f = font || font8
+        // on the screen, text must end above the help line (y 120), which only the tiny font uses
+        const bottom = this.width == 160 && this.height == 128 ? 121 : this.height
+        if (x < 0 || y < 0 || x + s.length * f.charWidth > this.width || y + f.charHeight > bottom)
+            problems.push(`${where}: "${s}" at ${x},${y} in ${this.width}x${this.height}`)
+    }
+    inside(x, y) { return x >= 0 && x < this.width && y >= 0 && y < this.height }
+    setPixel(x, y) { if (this.width == 160 && !this.inside(x, y)) problems.push(`${where}: pixel ${x},${y}`) }
+    getPixel() { return 0 }
+    drawLine(x1, y1, x2, y2) { if (this.width == 160 && this.height == 128 && (!this.inside(x1, y1) || !this.inside(x2, y2))) problems.push(`${where}: line ${x1},${y1}-${x2},${y2}`) }
+    fillRect(x, y, w, h) { if (this.width == 160 && this.height == 128 && (x < 0 || y < 0 || x + w > 160 || y + h > 128)) problems.push(`${where}: rect ${x},${y} ${w}x${h}`) }
+    fill() { } drawRect() { } fillCircle() { } drawCircle() { }
+    drawImage() { } drawTransparentImage() { }
+    clone() { return new FakeImage(this.width, this.height) }
+    replace() { } flipX() { }
+    doubled() { return new FakeImage(this.width * 2, this.height * 2) }
+}
+const settingsStore = {}
+const handlers = {}       // button name -> handler
+let renderFn = null, updateFn = null
+let askAnswer = "KIARA"
+const button = name => ({ onEvent: (ev, f) => { if (ev == 1) handlers[name] = f } })
+const ctx = {
+    console,
+    Math: Object.create(Math),
+    game: { runtime: () => now, onUpdate: f => { updateFn = f }, askForString: () => askAnswer },
+    control: { deviceDalVersion: () => "sim", runInParallel: () => { }, createBuffer: n => new Uint8Array(n) },
+    pause: () => { },
+    radio: { setGroup() { }, setTransmitPower() { }, onReceivedBuffer() { }, sendBuffer() { } },
+    settings: {
+        exists: k => k in settingsStore, readNumber: k => settingsStore[k], readString: k => settingsStore[k],
+        writeNumber: (k, v) => { settingsStore[k] = v }, writeString: (k, v) => { settingsStore[k] = v },
+        remove: k => { delete settingsStore[k] }
+    },
+    controller: { A: button("A"), B: button("B"), up: button("up"), down: button("down"), left: button("left"), right: button("right"), menu: button("menu") },
+    ControllerButtonEvent: { Pressed: 1, Released: 2 },
+    scene: { createRenderable: (z, f) => { renderFn = f } },
+    image: {
+        font8, font5, create: (w, h) => new FakeImage(w, h),
+        scaledFont: (f, s) => ({ charWidth: f.charWidth * s, charHeight: f.charHeight * s })
+    },
+    img: () => new FakeImage(140, 40),
+    sfx: new Proxy({}, { get: () => () => { } }),
+    ledmatrix: { start() { }, setRow() { } },
+}
+ctx.Math.idiv = (a, b) => (a / b) | 0
+ctx.Math.clamp = (lo, hi, v) => Math.min(hi, Math.max(lo, v))
+ctx.Math.randomRange = (a, b) => a + Math.floor(Math.random() * (b - a + 1))
+vm.createContext(ctx)
+vm.runInContext(`Array.prototype.insertAt = function (i, v) { this.splice(i, 0, v) }
+Array.prototype.removeAt = function (i) { return this.splice(i, 1)[0] }`, ctx)
+
+const FILES = JSON.parse(fs.readFileSync(path.join(root, "pxt.json"), "utf8")).files
+    .filter(f => f.endsWith(".ts") && f != "sfx.ts")
+for (const f of FILES)
+    vm.runInContext(ts.transpile(fs.readFileSync(path.join(root, f), "utf8")
+        .replace("    let mode = M_TITLE", "    export let mode = M_TITLE")
+        .replace(/    let sel = 0(\r?\n)/, "    export let sel = 0$1"),    // let the test see which screen is up
+        { target: ts.ScriptTarget.ES2017 }), ctx, { filename: f })
+const { txt, maths, prof, battle, mm, ui } = ctx
+const LANGS = [0, 1]
+
+// ---------- questions ----------
+// evaluate "1/2 x 3" style text with JS numbers
+function value(e) {
+    e = e.replace(/ daripada | of /g, " * ").replace(/ x /g, " * ")
+    if (!/^[-0-9+*/() .]+$/.test(e)) throw new Error("bad expression " + e)
+    return Function("return (" + e + ")")()
+}
+function holds(q, opt) {
+    if (q.startsWith("Simplify ") || q.startsWith("Permudah ")) {
+        const [a, b] = q.split(" ")[1].split("/").map(Number), [c, d] = opt.split("/").map(Number)
+        const g = (x, y) => y ? g(y, x % y) : x
+        return a * d == b * c && g(c, d) == 1
+    }
+    const [l, r] = q.replace("?", opt.startsWith("-") && /[-+x] \?/.test(q) ? "(" + opt + ")" : opt).split(" = ")
+    return Math.abs(value(l) - value(r)) < 1e-9
+}
+const SMALL = { 0: [5, 10, 10, 20, 18, 90, 99, 99, 99, 99, 27, 99], 1: [4, 9, 9, 18, 17, 80], 2: [10, 100, 50, 20, 100] }
+let asked = 0
+for (const lang of LANGS) {
+    txt.lang = lang
+    for (let topic = 0; topic < maths.TOPICS; topic++)
+        for (let level = 1; level <= maths.MAX_LEVEL; level++) {
+            const name = maths.levelName(topic, level)
+            check(name.length <= 26, `level name fits: ${name}`)
+            for (let n = 0; n < 700; n++) {
+                maths.setSeed(n * 7919 + level * 31 + topic)
+                maths.make(topic, level)
+                asked++
+                const q = maths.text, a = maths.answer, o = maths.options.slice(), tag = `${topic}/${level} ${q}`
+                check(o[maths.correct] == a, `marked answer ${tag}`)
+                check(new Set(o).size == 4 && o.indexOf("?") < 0, `4 different answers ${tag}: ${o}`)
+                check(o.every(s => s.length <= 7), `answers fit the boxes ${tag}: ${o}`)
+                check(q.length <= 26 && maths.explain.length <= 26, `question fits: ${q} / ${maths.explain}`)
+                if (maths.qTopic != 3) check(o.every(s => !s.startsWith("-")), `no negative answers outside NEGATIVES ${tag}: ${o}`)
+                check(maths.qLevel <= level && maths.qLevel >= Math.max(1, level - 3), `review stays near the level ${tag}`)
+                if (/smallest|biggest|kecil|besar/.test(q)) {
+                    const v = o.map(Number), want = /smallest|kecil/.test(q) ? Math.min(...v) : Math.max(...v)
+                    check(Number(a) == want, `order question ${tag}: ${o}`)
+                } else {
+                    check(holds(q, a), `right answer is right: ${tag} -> ${a}`)
+                    for (let i = 0; i < 4; i++) if (i != maths.correct) check(!holds(q, o[i]), `wrong answer is wrong: ${tag} -> ${o[i]}`)
+                }
+                // gentle start: small numbers in the first levels
+                const lim = (SMALL[maths.qTopic] || [])[maths.qLevel - 1]
+                if (lim !== undefined && /^-?\d+$/.test(a)) check(Math.abs(Number(a)) <= lim, `level ${maths.qLevel} answer is small ${tag} = ${a}`)
+            }
+        }
+}
+txt.lang = 0
+// the radio battle: the same seed gives the same questions
+maths.setSeed(1234); maths.make(5, 7); const q1 = maths.text + maths.options
+maths.setSeed(1234); maths.make(5, 7); check(q1 == maths.text + maths.options, "same seed, same question")
+
+// ---------- saves ----------
+prof.create(1, "ALI")
+prof.level = 7; prof.xp = 33; prof.diff = 2; prof.setStars(5, 11, 3); prof.setStars(0, 0, 2); prof.right[4] = 9; prof.asked[4] = 12
+prof.save()
+prof.load(0); check(prof.name == "", "empty slot loads empty")
+prof.load(1)
+check(prof.name == "ALI" && prof.level == 7 && prof.xp == 33 && prof.diff == 2 && prof.starAt(5, 11) == 3 && prof.starAt(0, 0) == 2 && prof.accuracy(4) == 75, "profile round trip")
+check(prof.totalStars() == 5 && prof.STAGES == 12 && prof.stars.length == 72, "72 stages")
+check(prof.worldOpen(0) && !prof.worldOpen(1) && prof.stageOpen(0, 1) && !prof.stageOpen(0, 2), "unlocking")
+prof.remove(1)
+prof.create(2, "NEW"); check(prof.diff == 0, "new players start on EASY")
+prof.remove(2)
+txt.lang = 1; prof.saveGlobal(); txt.lang = 0; prof.loadGlobal(); check(txt.lang == 1, "language is saved")
+txt.lang = 0; prof.saveGlobal()
+check(Object.keys(settingsStore).every(k => k.startsWith("mb_")), "save keys start with mb_")
+
+// ---------- every screen, both languages ----------
+const K = { up: 0, down: 1, left: 2, right: 3, A: 4, B: 5 }
+const DIRKEY = [K.up, K.left, K.right, K.down]
+function frame(label, ms) { where = label + " [" + (txt.lang ? "BM" : "EN") + "]"; now += ms || 50; updateFn(); renderFn(new FakeImage(160, 128)) }
+function key(k, label) { mm.key(k); frame(label || "after key " + k) }
+function menuBtn(label) { handlers.menu(); frame(label) }
+const M = { TITLE: 0, PROFILES: 1, MENU: 2, WORLDS: 3, STAGES: 4, INFO: 5, BATTLE: 6, RESULT: 7, ENDLESS: 8, PRACTICE: 9, SCORES: 10, HERO: 11, SETTINGS: 12, SCAN: 13, ROOM: 15 }
+
+// play the current battle: answer right (or wrong) until it ends
+function playBattle(label, right, maxMs) {
+    let t = 0, explainWaits = 0
+    while (mm.mode == M.BATTLE && t < maxMs) {
+        const dir = right ? maths.correct : (maths.correct + 1) % 4
+        key(DIRKEY[dir], label)
+        for (let i = 0; i < 8; i++) { frame(label, 100); t += 100 }
+        if (!right && mm.mode == M.BATTLE) {
+            // the right answer stays on screen until A
+            for (let i = 0; i < 60; i++) frame(label + " explain", 100)
+            explainWaits++
+            key(K.A, label)
+            for (let i = 0; i < 6; i++) frame(label, 100)
+        }
+        t += 800
+    }
+    return explainWaits
+}
+
+for (const lang of LANGS) {
+    for (const k in settingsStore) delete settingsStore[k]
+    txt.lang = 0
+    prof.loadGlobal()
+    if (!renderFn) throw new Error("game did not start")
+    // back to the title
+    while (mm.mode != M.TITLE) { if (mm.mode == M.MENU) key(K.B); else if (mm.mode == M.PROFILES) menuBtn("profiles"); else key(K.B) }
+    frame("title")
+    if (lang == 1) { key(K.down, "title"); key(K.A, "title: language"); key(K.up, "title") }
+    check(txt.lang == lang, "title switches the language")
+    key(K.A, "title -> profiles")
+    check(mm.mode == M.PROFILES, "Play opens the players")
+    key(K.A, "new player")
+    check(mm.mode == M.HERO && prof.name == "KIARA", "a new player goes to MY HERO")
+    for (let r = 0; r < 5; r++) { for (let i = 0; i < 7; i++) key(K.right, "hero row " + r); key(K.down, "hero") }
+    key(K.B, "hero -> menu")
+    check(mm.mode == M.MENU, "menu")
+    // settings: teacher ALL OPEN, then look at every row
+    key(K.down, "menu")                    // MY HERO leaves the cursor on itself
+    key(K.A, "settings")
+    check(mm.mode == M.SETTINGS, "settings")
+    for (let r = 0; r < 5; r++) { frame("settings row " + r); key(K.down, "settings") }
+    key(K.down, "settings"); key(K.down, "settings")
+    key(K.right, "settings: teacher")      // row 2
+    check(prof.unlockAll == 1, "teacher switch")
+    key(K.down, "settings"); key(K.right, "settings: language"); key(K.right, "settings: language")
+    check(txt.lang == lang, "settings language toggles back and forth")
+    key(K.B, "settings -> menu")
+    // adventure: every world, every stage's info screen
+    for (let i = 0; i < 6; i++) key(K.up, "menu")
+    key(K.A, "worlds")
+    check(mm.mode == M.WORLDS, "adventure opens the worlds")
+    for (let w = 0; w < 6; w++) {
+        key(K.A, "stages " + w)
+        for (let i = 0; i < 12; i++) key(K.left, "stages")
+        for (let s = 0; s < 12; s++) {
+            key(K.A, `info ${w}-${s + 1}`)
+            check(mm.mode == M.INFO, "stage info " + w + "-" + s)
+            key(K.B, "info -> stages")
+            key(K.right, "stages")
+        }
+        key(K.up, "stages"); key(K.down, "stages")
+        key(K.B, "stages -> worlds"); key(K.down, "worlds")
+    }
+    // play world 1 stage 1, all right: 3 stars and the next stage opens
+    prof.unlockAll = 0
+    for (let i = 0; i < 6; i++) key(K.up, "worlds")
+    key(K.A, "stages"); for (let i = 0; i < 12; i++) key(K.left, "stages")
+    key(K.A, "info"); key(K.A, "fight")
+    check(mm.mode == M.BATTLE, "battle starts")
+    menuBtn("pause"); key(K.down, "pause"); key(K.up, "pause"); menuBtn("unpause")
+    playBattle("battle 1-1 right", true, 120000)
+    check(mm.mode == M.RESULT && battle.won && prof.starAt(0, 0) == 3, "a perfect stage gets 3 stars")
+    check(prof.stageOpen(0, 1), "winning opens the next stage")
+    // stage 2, all wrong: the answer waits for A each time, then the hero loses
+    key(K.A, "result -> next info")
+    check(mm.mode == M.INFO, "A goes to the next stage")
+    key(K.A, "fight 2")
+    const waits = playBattle("battle 1-2 wrong", false, 400000)
+    check(waits >= 3, "wrong answers wait for A: " + waits)
+    check(mm.mode == M.RESULT && !battle.won, "all wrong loses")
+    key(K.B, "result -> map"); key(K.B, "map -> worlds"); key(K.B, "worlds -> menu")
+    // endless, each topic, until the hero is beaten
+    key(K.down, "menu"); key(K.A, "endless")
+    for (let t = 0; t < 6; t++) { frame("endless " + t); key(K.down, "endless") }
+    key(K.A, "endless start")
+    playBattle("endless", false, 600000)
+    check(mm.mode == M.RESULT, "endless ends")
+    key(K.B, "endless result -> menu")
+    // practice: every topic and level
+    key(K.down, "menu"); key(K.A, "practice")
+    for (let t = 0; t < 6; t++) {
+        for (let l = 0; l < 13; l++) key(K.right, "practice level")    // row 0 is the topic: change rows first
+        key(K.right, "practice topic")
+    }
+    key(K.down, "practice")
+    for (let l = 0; l < 13; l++) key(K.right, "practice level " + l)
+    key(K.up, "practice")
+    for (let i = 0; i < 2; i++) key(K.right, "practice topic")      // times tables
+    key(K.down, "practice"); key(K.down, "practice"); key(K.down, "practice")
+    for (let i = 0; i < 12; i++) key(K.right, "practice table")
+    while (mm.sel != 0) key(K.down, "practice")
+    key(K.up, "practice")                   // the last row is START
+    key(K.A, "practice start")
+    check(mm.mode == M.BATTLE, "practice starts (screen " + mm.mode + ")")
+    playBattle("practice", true, 8000)
+    menuBtn("practice pause"); key(K.down, "pause"); key(K.A, "finish")
+    check(mm.mode == M.RESULT, "practice finish")
+    key(K.B, "practice -> menu")
+    // radio: scan, host, close
+    key(K.down, "menu"); key(K.A, "radio")
+    check(mm.mode == M.SCAN, "radio scan")
+    for (let i = 0; i < 10; i++) frame("scan", 300)
+    key(K.A, "host")
+    check(mm.mode == M.ROOM, "host a room")
+    for (let r = 0; r < 4; r++) for (let i = 0; i < 13; i++) { key(K.right, "room settings"); if (i == 12) key(K.down, "room") }
+    key(K.B, "close room"); key(K.B, "scan -> menu")
+    // high scores: every page
+    key(K.down, "menu"); key(K.A, "scores")
+    for (let p = 0; p < 8; p++) key(K.right, "scores page " + p)
+    key(K.B, "scores -> menu")
+    // profiles screen with saved players, delete dialog
+    key(K.B, "menu -> profiles")
+    key(K.B, "delete?"); key(K.B, "no")
+    menuBtn("profiles -> title")
+    check(mm.mode == M.TITLE, "MENU on the players goes home")
+}
+const uniq = [...new Set(problems)]
+check(uniq.length == 0, uniq.length + " things drawn off the screen:\n  " + uniq.slice(0, 40).join("\n  "))
+
+console.log(`${asked} questions checked`)
+console.log(`${oks} checks passed, ${fails} failed`)
+process.exit(fails ? 1 : 0)

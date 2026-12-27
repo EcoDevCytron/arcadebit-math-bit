@@ -1,10 +1,11 @@
 // ============================================================
-//  MATHS MONSTER BATTLE - the battle screen
+//  MATH:BIT - the battle screen
 //
 //  A question appears with 4 answers on the D-pad
 //  (UP / LEFT / RIGHT / DOWN). Right answer: your hero attacks.
 //  Wrong answer or time up: the monster attacks you, and the
-//  game shows the right answer so you can learn it.
+//  game shows the right answer until A is pressed, so there is
+//  time to learn it (radio battles move on by themselves).
 //
 //  Answer quickly for a speed bonus. Answers in a row build a
 //  COMBO: x1.5 damage at 3, x2 at 6, x3 at 10.
@@ -30,10 +31,18 @@ namespace battle {
     const DEFEAT_MS = 1000
     const ENTER_MS = 600
 
-    export const WORLD_NAMES = ["PLUS MEADOW", "MINUS SWAMP", "TIMES TOWER", "FROZEN CAVES", "FRACTION FOREST", "CHAOS VOLCANO"]
+    export function worldName(w: number): string {
+        return txt.T(["PLUS MEADOW", "MINUS SWAMP", "TIMES TOWER", "FROZEN CAVES", "FRACTION FOREST", "CHAOS VOLCANO"][w],
+            ["PADANG TAMBAH", "PAYA TOLAK", "MENARA SIFIR", "GUA BEKU", "HUTAN PECAHAN", "GUNUNG KUCAR"][w])
+    }
+    export function bossName(w: number): string {
+        return txt.T(["ADDER KING", "MINUS HYDRA", "TIMES TITAN", "FROST FIEND", "FRACTO DRAGON", "CHAOS DRAGON"][w],
+            ["RAJA TAMBAH", "HIDRA TOLAK", "GERGASI SIFIR", "RAKSASA BEKU", "NAGA PECAHAN", "NAGA KUCAR"][w])
+    }
+    function monsterName(k: number): string {
+        return txt.T(["SLIME", "BAT", "SHROOM", "GHOST", "ROBOT"][k], ["LENDIR", "KELAWAR", "CENDAWAN", "HANTU", "ROBOT"][k])
+    }
     const WORLD_COL = [art.GREEN, art.PURPLE, art.ORANGE, art.CYAN, art.PINK, art.RED]
-    const MON_NAMES = ["SLIME", "BAT", "SHROOM", "GHOST", "ROBOT"]
-    export const BOSS_NAMES = ["ADDER KING", "MINUS HYDRA", "TIMES TITAN", "FROST FIEND", "FRACTO DRAGON", "CHAOS DRAGON"]
 
     // ---------------- setup (filled in before start) ----------------
     export let mode = MODE_ADVENTURE
@@ -139,27 +148,27 @@ namespace battle {
     function makeBackground() {
         const w = world
         const im = image.create(160, 62)
-        const sky = [art.CYAN, art.GREY, art.BLUE, art.BLACK, art.DKGREEN, art.BLACK][w]
-        const ground = [art.GREEN, art.DKGREEN, art.BROWN, art.LTGREY, art.GREEN, art.GREY][w]
+        const sky = [art.CYAN, art.GREY, art.BLUE, art.BG, art.PANEL, art.BLACK][w]
+        const ground = [art.GREEN, art.PANEL, art.GREY, art.LTGREY, art.GREEN, art.GREY][w]
         im.fill(sky)
         // things far away
         for (let i = 0; i < 9; i++) {
             const x = i * 20 + Math.randomRange(-4, 4)
             const h = Math.randomRange(8, 18)
-            if (w == 0) im.fillCircle(x, 50, h, art.DKGREEN)                 // hills
+            if (w == 0) im.fillCircle(x, 50, h, art.BLUE)                    // far hills
             else if (w == 1) im.fillRect(x, 50 - h, 3, h, art.PURPLE)        // reeds
             else if (w == 2) im.fillRect(x, 20, 12, 30, art.ORANGE)          // tower bricks
             else if (w == 3) {                                               // icicles
                 for (let k = 0; k < 4; k++) im.drawLine(x + 3 - k, 0, x + 3, h - k * 3, art.CYAN)
             } else if (w == 4) {                                             // trees
-                im.fillRect(x + 4, 30, 3, 20, art.BROWN)
+                im.fillRect(x + 4, 30, 3, 20, art.GREY)
                 im.fillCircle(x + 5, 26, 8, art.PINK)
             } else {                                                         // lava glow
                 im.fillCircle(x, 54, h >> 1, art.RED)
                 im.setPixel(x, 20 + h, art.ORANGE)
             }
         }
-        if (w == 2) for (let y = 22; y < 50; y += 6) im.drawLine(0, y, 159, y, art.BROWN)
+        if (w == 2) for (let y = 22; y < 50; y += 6) im.drawLine(0, y, 159, y, art.PANEL)
         if (w == 0 || w == 3) for (let i = 0; i < 12; i++) im.setPixel(Math.randomRange(0, 159), Math.randomRange(1, 20), art.WHITE)
         im.fillRect(0, 50, 160, 12, ground)
         im.drawLine(0, 50, 159, 50, art.BLACK)
@@ -173,12 +182,12 @@ namespace battle {
         const col = mode == MODE_ENDLESS || mode == MODE_VERSUS ? WORLD_COL[defeated % 6] : WORLD_COL[world]
         monImg = art.monster(monKind, col, boss)
         let h = hits
-        if (mode == MODE_ENDLESS) h = 3 + Math.idiv(defeated, 3)
-        if (boss) h = hits * 2 + 2
+        if (mode == MODE_ENDLESS) h = 2 + Math.idiv(defeated, 4)
+        if (boss) h = hits * 2
         monMax = h * 10
         monHp = monMax
-        monName = boss ? BOSS_NAMES[world] : MON_NAMES[monKind]
-        if (mode == MODE_ENDLESS && autoLevel) level = Math.min(maths.MAX_LEVEL, 1 + Math.idiv(defeated, 2))
+        monName = boss ? bossName(world) : monsterName(monKind)
+        if (mode == MODE_ENDLESS && autoLevel) level = Math.min(maths.MAX_LEVEL, 1 + Math.idiv(defeated, 3))
         setPhase(P_ENTER)
     }
 
@@ -210,7 +219,7 @@ namespace battle {
         if (timeMs <= 0) return 0
         let t = timeMs
         // endless gets quicker after the top level
-        if (mode == MODE_ENDLESS && defeated > 14) t = Math.max(4000, t - (defeated - 14) * 500)
+        if (mode == MODE_ENDLESS && defeated > 34) t = Math.max(5000, t - (defeated - 34) * 500)
         return t
     }
 
@@ -293,7 +302,7 @@ namespace battle {
         if (autoLevel && mode != MODE_ENDLESS && rightRun >= 4 && level < maths.MAX_LEVEL) {
             level++
             rightRun = 0
-            pop("LEVEL UP " + level, 80, 64, art.GREEN)
+            pop(txt.T("LEVEL UP ", "NAIK TAHAP ") + level, 80, 30, art.GREEN)
         }
         playAttackSound()
         setPhase(P_ATTACK)
@@ -304,7 +313,7 @@ namespace battle {
         wrongRun++
         combo = 0
         prof.asked[maths.qTopic]++
-        if (timeUp) pop("TIME UP!", 80, 64, art.ORANGE)
+        if (timeUp) pop(txt.T("TIME UP!", "MASA TAMAT!"), 80, 30, art.ORANGE)
         sfx.wrong()
         leds.flash(leds.CROSS, 500)
         if (autoLevel && mode != MODE_ENDLESS && wrongRun >= 2 && level > 1) {
@@ -398,7 +407,7 @@ namespace battle {
                     score += 25
                     xpGot += boss ? 40 : 10
                     // a little healing after every monster
-                    if (mode != MODE_VERSUS) heroHp = Math.min(HERO_MAX, heroHp + 15)
+                    if (mode != MODE_VERSUS) heroHp = Math.min(HERO_MAX, heroHp + 20)
                     if (goal > 0 && defeated >= goal) {
                         if (mode == MODE_VERSUS) setPhase(P_DONE)
                         else finish(true)
@@ -422,8 +431,9 @@ namespace battle {
                 }
                 break
             case P_EXPLAIN:
-                // learning moment: the right answer stays on screen
-                if (phaseT >= (mode == MODE_VERSUS ? 1800 : 3500)) afterExplain()
+                // learning moment: the right answer stays until A is pressed
+                // (a radio battle can't wait, so it moves on by itself)
+                if (mode == MODE_VERSUS && phaseT >= 2500) afterExplain()
                 break
             case P_KO:
                 if (phaseT >= 3000) {
@@ -459,7 +469,7 @@ namespace battle {
         }
         const heroVisible = !(heroFlash > 0 && (Math.idiv(ms | 0, 60) & 1)) && !(phase == P_KO && (Math.idiv(ms | 0, 200) & 1))
         if (heroVisible) t.drawTransparentImage(heroImg, hx + ox, 51 - heroImg.height + oy)
-        if (phase == P_KO) ui.shadow(t, "KNOCKED OUT!", 2 + ox, 30, art.RED)
+        if (phase == P_KO) ui.shadow(t, txt.T("KNOCKED OUT!", "TUMPAS!"), 2 + ox, 30, art.RED)
 
         // ---- monster ----
         const mw = monImg.width
@@ -492,31 +502,31 @@ namespace battle {
         }
 
         // ---- top strip ----
-        t.fillRect(0, 0, 160, 10, art.BLACK)
+        t.fillRect(0, 0, 160, 10, art.BG)
         if (mode == MODE_VERSUS) hudVersus(t)
         else {
             let left = ""
             if (mode == MODE_ADVENTURE) left = (world + 1) + "-" + (stage + 1) + " " + (defeated + 1) + "/" + goal
-            else if (mode == MODE_ENDLESS) left = "SCORE " + score
-            else left = "PRACTICE Lv" + level
+            else if (mode == MODE_ENDLESS) left = txt.T("SCORE ", "MATA ") + score
+            else left = txt.T("PRACTICE Lv", "LATIHAN Tp") + level
             ui.small(t, left, 2, 2, art.WHITE)
         }
         if (combo >= 2 && mode != MODE_VERSUS) {
-            const cs = "COMBO x" + combo
+            const cs = txt.T("COMBO x", "KOMBO x") + combo
             ui.small(t, cs, 158 - cs.length * 6, 2, combo >= 10 ? art.PINK : combo >= 6 ? art.ORANGE : combo >= 3 ? art.YELLOW : art.LTGREY)
         }
         if (comboShow > 0 && combo >= 3 && (combo % 3 == 0)) {
-            const s = combo >= 10 ? "MEGA COMBO!" : combo >= 6 ? "SUPER COMBO!" : "COMBO!"
+            const s = combo >= 10 ? txt.T("MEGA COMBO!", "KOMBO MEGA!") : combo >= 6 ? txt.T("SUPER COMBO!", "KOMBO SUPER!") : txt.T("COMBO!", "KOMBO!")
             ui.shadowCenter(t, s, 28, (Math.idiv(ms | 0, 100) & 1) ? art.YELLOW : art.ORANGE)
         }
         if (incomingT > 0) {
-            const s = incomingName + " ATTACKS!"
+            const s = incomingName + txt.T(" ATTACKS!", " MENYERANG!")
             ui.shadowCenter(t, s, 38, art.RED)
         }
 
         // ---- floating words ----
         for (let i = 0; i < 4; i++)
-            if (popT[i] > 0) ui.shadow(t, popText[i], popX[i], popY[i] - Math.idiv(1000 - popT[i] | 0, 40), popC[i])
+            if (popT[i] > 0) ui.shadow(t, popText[i], popX[i], Math.max(11, popY[i] - Math.idiv(1000 - popT[i] | 0, 40)), popC[i])
 
         // ---- question + answers ----
         drawPanel(t)
@@ -536,12 +546,12 @@ namespace battle {
         if (key != panelKey || !panel) {
             panelKey = key
             const p = image.create(160, 58)
-            p.fill(art.BLACK)
-            p.drawLine(0, 0, 159, 0, art.LTGREY)
+            p.fill(art.BG)
+            p.drawLine(0, 0, 159, 0, art.BLUE)
             if (key == 0) {
                 // between questions
             } else if (key == 2) {
-                ui.center(p, "The answer is:", 3, art.LTGREY)
+                ui.center(p, txt.T("The answer is:", "Jawapannya:"), 3, art.LTGREY)
                 const e = maths.explain
                 p.print(e, 80 - e.length * 3, 11, art.GREEN, image.font8)
             } else if (qImg) {
@@ -555,8 +565,7 @@ namespace battle {
                     if (key == 2 && i == maths.correct) bgc = art.GREEN
                     else if (key == 2 && i == picked) bgc = art.RED
                     else if (key == 1 && picked == i) bgc = i == maths.correct ? art.GREEN : art.RED
-                    p.fillRect(x, y, 48, 11, bgc)
-                    p.drawRect(x, y, 48, 11, art.WHITE)
+                    ui.box(p, x, y, 48, 11, bgc)
                     const s = maths.options[i]
                     p.print(s, x + 24 - s.length * 3, y + 2, art.WHITE, image.font8)
                 }
@@ -567,7 +576,10 @@ namespace battle {
                 p.setPixel(80, 46, art.WHITE)
                 p.setPixel(75, 41, art.WHITE)
                 p.setPixel(85, 41, art.WHITE)
-                if (key == 2) p.print("A: next", 112, 49, art.LTGREY, image.font5)
+                if (key == 2 && mode != MODE_VERSUS) {
+                    const nx = txt.T("A: next", "A: terus")
+                    p.print(nx, 158 - nx.length * 6, 49, art.YELLOW, image.font5)
+                }
             }
             panel = p
         }
@@ -597,7 +609,7 @@ namespace battle {
                 const x = meteor ? cx + 30 - g * 30 : 30 + (cx - 30) * g
                 const y = meteor ? -10 + (cy + 10) * g : cy - Math.sin(g * Math.PI) * 14
                 const r = meteor ? 9 : big ? 6 : 4
-                t.fillCircle(x, y, r, meteor ? art.BROWN : art.RED)
+                t.fillCircle(x, y, r, meteor ? art.GREY : art.RED)
                 t.fillCircle(x, y, r - 2, art.ORANGE)
                 t.fillCircle(x - 1, y - 1, Math.max(1, r - 4), art.YELLOW)
             } else {

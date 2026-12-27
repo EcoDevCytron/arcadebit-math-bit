@@ -1,5 +1,5 @@
 // ============================================================
-//  MATHS MONSTER BATTLE - radio battles (2 to 4 players)
+//  MATH:BIT - radio battles (2 to 4 players)
 //
 //  Every packet is a radio buffer of at most 19 bytes:
 //     [0] MAGIC   [1] type   [2] room   [3...] data
@@ -11,7 +11,7 @@
 // ============================================================
 
 namespace net {
-    const MAGIC = 0xB5
+    const MAGIC = 0xB6      // not 0xB5, so it never mixes with the old Maths Monster Battle
     const GROUP = 84
 
     const T_ANN = 1
@@ -201,8 +201,8 @@ namespace net {
     let uid = 0
     export function myId(): number {
         if (uid == 0) {
-            if (!settings.exists("mm_uid")) settings.writeNumber("mm_uid", Math.randomRange(1, 16000))
-            uid = (settings.readNumber("mm_uid") * 4 + prof.slot) & 0xFFFF
+            if (!settings.exists("mb_uid")) settings.writeNumber("mb_uid", Math.randomRange(1, 16000))
+            uid = (settings.readNumber("mb_uid") * 4 + prof.slot) & 0xFFFF
             if (uid == 0) uid = 1
         }
         return uid
@@ -370,7 +370,7 @@ namespace net {
                         sfx.joined()
                     }
                     if (s == mySlot && id != myId()) {
-                        kicked = "Your place was taken"
+                        kicked = txt.T("Your place was taken", "Tempat anda diambil")
                         role = NONE
                         resetRoom()
                         return
@@ -378,7 +378,7 @@ namespace net {
                     setSlot(s, id, getName(b, 11), b[6], b[7], b[8], b[10])
                 } else {
                     if (s == mySlot && role == CLIENT) {
-                        kicked = "Removed from the room"
+                        kicked = txt.T("Removed from the room", "Dikeluarkan dari bilik")
                         role = NONE
                         resetRoom()
                         return
@@ -405,7 +405,7 @@ namespace net {
                 break
             }
             case T_CLOSE:
-                kicked = "Host closed the room"
+                kicked = txt.T("Host closed the room", "Hos menutup bilik")
                 role = NONE
                 resetRoom()
                 break
@@ -575,13 +575,13 @@ namespace net {
         } else if (role == CLIENT) {
             if (phase == P_COUNT && countMs > 0) countMs -= dt * 1000
             if (now - hostLast > LOST_HOST_MS) {
-                kicked = "Lost the host's signal"
+                kicked = txt.T("Lost the host's signal", "Isyarat hos hilang")
                 role = NONE
                 resetRoom()
             }
         } else if (role == JOINING) {
             if (now - joinStart > 6000) {
-                kicked = "No answer from room"
+                kicked = txt.T("No answer from room", "Tiada jawapan dari bilik")
                 role = NONE
                 resetRoom()
             }

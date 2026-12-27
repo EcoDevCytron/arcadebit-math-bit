@@ -1,5 +1,5 @@
 // ============================================================
-//  MATHS MONSTER BATTLE - micro:bit 5x5 LED pictures
+//  MATH:BIT - micro:bit 5x5 LED pictures
 //  The scanning itself is done in C++ by a hardware timer
 //  (hw/arcadebit/ledmatrix.cpp), so the LEDs never flicker.
 //  This file just decides which picture to show.
