@@ -72,9 +72,20 @@ namespace mm {
     }
     const GOALS = [3, 5, 8, 10]
 
+    // the help line on a screen with no free rows at the bottom: it pops up over
+    // the bottom of the picture after HINT_IDLE ms with no key, and goes on the
+    // next key (or screen). Only key presses count: Released never fires on a
+    // real ARCADE:BIT.
+    export const HINT_IDLE = 6000
+    let lastKeyMs = 0
+    function idleHint(t: Image, s: string) {
+        if (ms - lastKeyMs > HINT_IDLE) ui.hint(t, s)
+    }
+
     function setMode(m: number) {
         mode = m
         sel = 0
+        lastKeyMs = ms
         if (panelOpen && panelChanged) {
             // the screen changed under the panel (e.g. the radio dropped): keep what was set
             prof.saveSound()
@@ -142,7 +153,8 @@ namespace mm {
         ui.tinyCenter(t, "\u00A9 2026 Cytron Technologies Sdn Bhd.", 107, art.LTGREY)
         ui.tinyCenter(t, "All rights reserved.", 114, art.LTGREY)
         ui.tiny(t, "V" + VERSION, 141, 114, art.GREY)
-        ui.hint(t, txt.T("UP/DOWN: CHOOSE   A: OK", "ATAS/BAWAH: PILIH   A: OK"))
+        // no help line here: the copyright needs the bottom rows, and Play / Language
+        // with the > cursor explain themselves
     }
 
     function keyTitle(k: number) {
@@ -234,7 +246,7 @@ namespace mm {
         for (let i = 0; i < MENU_N; i++) ui.item(t, menuName(i), 30, 17 + i * 13, 120, i == sel)
         if (heroPics) t.drawTransparentImage(heroPics[Math.idiv(ms | 0, 300) & 1], 8, 70)
         ui.smallCenter(t, prof.title(), 111, art.YELLOW)
-        ui.hint(t, txt.T("A: OK   B: PLAYERS", "A: OK   B: PEMAIN"))
+        idleHint(t, txt.T("A: OK   B: PLAYERS", "A: OK   B: PEMAIN"))
     }
 
     function keyMenu(k: number) {
@@ -266,7 +278,7 @@ namespace mm {
         t.print(ts, 157 - ts.length * 6, 3, art.YELLOW, image.font8)
         const WC = [art.GREEN, art.PURPLE, art.ORANGE, art.CYAN, art.PINK, art.RED]
         for (let w = 0; w < prof.WORLDS; w++) {
-            const y = 17 + w * 15
+            const y = 17 + w * 14
             const open = prof.worldOpen(w)
             const on = w == sel
             ui.box(t, 6, y, 148, 13, on ? art.BLUE : art.PANEL)
@@ -278,7 +290,7 @@ namespace mm {
                 t.print(s, 150 - s.length * 6, y + 3, fg, image.font8)
             } else t.drawTransparentImage(art.lock, 142, y + 3)
         }
-        ui.smallCenter(t, maths.topicName(sel), 110, art.CYAN)
+        ui.smallCenter(t, maths.topicName(sel), 102, art.CYAN)
         ui.hint(t, txt.T("A: GO   B: BACK", "A: PILIH   B: KEMBALI"))
     }
 
@@ -316,7 +328,7 @@ namespace mm {
         return 22 + col * 38
     }
     function stageY(s: number): number {
-        return 28 + Math.idiv(s, 4) * 28
+        return 26 + Math.idiv(s, 4) * 27
     }
 
     function renderStages(t: Image) {
@@ -345,8 +357,8 @@ namespace mm {
             for (let k = 0; k < 3; k++) t.fillRect(x - 6 + k * 5, y + r + 3, 3, 3, k < st ? art.YELLOW : art.GREY)
         }
         const info = maths.levelName(topicOfWorld(worldSel), sel + 1)
-        t.fillRect(0, 108, 160, 11, art.PANEL)
-        t.print(info, 80 - info.length * 3, 111, art.WHITE, image.font5)
+        t.fillRect(0, 98, 160, 11, art.PANEL)
+        t.print(info, 80 - info.length * 3, 101, art.WHITE, image.font5)
         ui.hint(t, txt.T("D-PAD: PICK   A: GO   B: BACK", "D-PAD: PILIH   A: MULA   B: KEMBALI"))
     }
 
@@ -381,7 +393,7 @@ namespace mm {
     function renderInfo(t: Image) {
         background(t)
         ui.header(t, txt.T("STAGE ", "PERINGKAT ") + (worldSel + 1) + "-" + (stageSel + 1))
-        ui.panel(t, 6, 17, 148, 100)
+        ui.panel(t, 6, 17, 148, 91)
         const top = topicOfWorld(worldSel)
         ui.center(t, maths.topicName(top), 21, art.ORANGE)
         ui.center(t, maths.levelName(top, stageSel + 1), 32, art.WHITE)
@@ -390,8 +402,8 @@ namespace mm {
         ui.center(t, txt.T("Time: ", "Masa: ") + Math.idiv(adventureTime(), 1000) + txt.T("s a question", "s satu soalan"), 56, art.LTGREY)
         ui.center(t, txt.T("Level: ", "Tahap: ") + prof.diffName(prof.diff), 66, art.LTGREY)
         const tip = ui.wrap(txt.T("TIP: ", "TIP: ") + maths.tip(top), 25)
-        for (let i = 0; i < tip.length && i < 3; i++) ui.small(t, tip[i], 80 - tip[i].length * 3, 78 + i * 8, art.GREEN)
-        ui.stars(t, 67, 104, prof.starAt(worldSel, stageSel))
+        for (let i = 0; i < tip.length && i < 3; i++) ui.small(t, tip[i], 80 - tip[i].length * 3, 77 + i * 7, art.GREEN)
+        ui.stars(t, 67, 99, prof.starAt(worldSel, stageSel))
         ui.hint(t, txt.T("A: FIGHT!   B: BACK", "A: LAWAN!   B: KEMBALI"))
     }
 
@@ -433,13 +445,13 @@ namespace mm {
         for (let i = 0; i < maths.TOPICS; i++) {
             prof.loadScores(i)
             const best = prof.hsScores.length ? "" + prof.hsScores[0] : "-"
-            const y = 26 + i * 14
+            const y = 25 + i * 13
             ui.box(t, 10, y, 140, 12, i == sel ? art.BLUE : art.PANEL)
             const fg = i == sel ? art.WHITE : art.LTGREY
             t.print(maths.topicName(i), 14, y + 2, fg, image.font8)
             t.print(best, 146 - best.length * 6, y + 2, fg, image.font8)
         }
-        ui.smallCenter(t, txt.T("Level: ", "Tahap: ") + prof.diffName(prof.diff), 112, art.LTGREY)
+        ui.smallCenter(t, txt.T("Level: ", "Tahap: ") + prof.diffName(prof.diff), 103, art.LTGREY)
         ui.hint(t, txt.T("A: GO   B: BACK", "A: MULA   B: KEMBALI"))
     }
 
@@ -476,18 +488,18 @@ namespace mm {
         background(t)
         ui.header(t, txt.T("PRACTICE", "LATIHAN"))
         ui.smallCenter(t, txt.T("No losing - just learning!", "Tiada kalah, cuma belajar!"), 17, art.WHITE)
-        ui.option(t, txt.T("TOPIC", "TOPIK"), maths.topicShort(prTopic), 26, sel == 0)
-        ui.option(t, txt.T("LEVEL", "TAHAP"), prLevel == 0 ? txt.T("AUTO", "AUTO") : "" + prLevel, 41, sel == 1)
-        ui.option(t, txt.T("TIMER", "MASA"), timerName(prTimer), 56, sel == 2)
-        let y = 71
+        ui.option(t, txt.T("TOPIC", "TOPIK"), maths.topicShort(prTopic), 25, sel == 0)
+        ui.option(t, txt.T("LEVEL", "TAHAP"), prLevel == 0 ? txt.T("AUTO", "AUTO") : "" + prLevel, 39, sel == 1)
+        ui.option(t, txt.T("TIMER", "MASA"), timerName(prTimer), 53, sel == 2)
+        let y = 67
         if (prTopic == maths.T_MUL) {
             ui.option(t, txt.T("TABLE", "SIFIR"), prTable == 0 ? txt.T("BY LEVEL", "IKUT TAHAP") : prTable + "x", y, sel == 3)
-            y += 15
+            y += 14
         }
         ui.item(t, txt.T("START", "MULA"), 40, y, 80, sel == practiceRows() - 1)
         const lvName = prLevel == 0 ? txt.T("Harder as you improve", "Makin sukar ikut kemajuan") : maths.levelName(prTopic, prLevel)
-        t.fillRect(0, 106, 160, 10, art.PANEL)
-        t.print(lvName, 80 - lvName.length * 3, 108, art.CYAN, image.font5)
+        t.fillRect(0, 97, 160, 10, art.PANEL)
+        t.print(lvName, 80 - lvName.length * 3, 99, art.CYAN, image.font5)
         ui.hint(t, txt.T("UP/DOWN: PICK   LEFT/RIGHT: CHANGE", "ATAS/BAWAH: PILIH   KIRI/KANAN: UBAH"))
     }
 
@@ -596,8 +608,8 @@ namespace mm {
 
     function renderResult(t: Image) {
         background(t)
-        ui.panel(t, 6, 6, 148, 110)
-        ui.frame(t, 6, 6, 148, 110, art.BLUE)
+        ui.panel(t, 6, 6, 148, 104)
+        ui.frame(t, 6, 6, 148, 104, art.BLUE)
         ui.center(t, resTitle, 11, battle.won || battle.mode != battle.MODE_ADVENTURE ? art.YELLOW : art.RED)
         let y = 22
         if (battle.mode == battle.MODE_ADVENTURE && battle.won) {
@@ -622,7 +634,7 @@ namespace mm {
         if (resUnlock != "") ui.small(t, resUnlock, 80 - resUnlock.length * 3, y, art.CYAN)
         if (resUnlock2 != "") ui.small(t, resUnlock2, 80 - resUnlock2.length * 3, y + 8, art.CYAN)
         if (battle.mode == battle.MODE_ADVENTURE && !battle.won)
-            ui.smallCenter(t, txt.T("Tip: try PRACTICE first!", "Tip: cuba LATIHAN dahulu!"), 106, art.LTGREY)
+            ui.smallCenter(t, txt.T("Tip: try PRACTICE first!", "Tip: cuba LATIHAN dahulu!"), 100, art.LTGREY)
         ui.hint(t, battle.mode == battle.MODE_ADVENTURE ? txt.T("A: NEXT   B: MAP", "A: SETERUSNYA   B: PETA") : txt.T("A: AGAIN   B: MENU", "A: LAGI   B: MENU"))
     }
 
@@ -692,8 +704,8 @@ namespace mm {
             }
             ui.smallCenter(t, txt.T("Endless mode scores", "Markah mod Tanpa Henti"), 98, art.LTGREY)
         }
-        ui.smallCenter(t, (scoresPage + 1) + " / 7", 113, art.LTGREY)
-        ui.hint(t, txt.T("LEFT/RIGHT: PAGE   B: BACK", "KIRI/KANAN: HALAMAN   B: KEMBALI"))
+        const pg = (scoresPage + 1) + "/7"
+        ui.hint(t, txt.T("LEFT/RIGHT: PAGE " + pg + "   B: BACK", "KIRI/KANAN: HALAMAN " + pg + "   B: KEMBALI"))
     }
 
     function keyScores(k: number) {
@@ -746,8 +758,7 @@ namespace mm {
         ui.centerAt(t, "OK", 105, 95, okOn ? art.WHITE : art.BG)
         const tip = sel == 0 ? txt.T("A: change your name", "A: tukar nama") : sel == 4 ? txt.T("New power: Lv 3,6,10,15,20", "Kuasa baru Tp 3,6,10,15,20")
             : sel == 5 ? txt.T("A: save my hero", "A: simpan wira saya") : txt.T("LEFT/RIGHT or A: change", "KIRI/KANAN atau A: tukar")
-        ui.smallCenter(t, tip, 110, art.CYAN)
-        ui.hint(t, txt.T("OK or B: DONE", "OK atau B: SIAP"))
+        ui.smallCenter(t, tip, 110, art.CYAN)       // the help line of this screen
     }
 
     function keyHero(k: number) {
@@ -853,9 +864,8 @@ namespace mm {
             else s = "OK"
             t.print(s, x + (w >> 1) - s.length * 3, y + 2, fg, image.font8)
         }
-        ui.smallCenter(t, txt.T("A: type   B: delete", "A: taip   B: padam"), 106, art.CYAN)
-        ui.smallCenter(t, txt.T("Hold an arrow to move fast", "Tahan anak panah: laju"), 113, art.LTGREY)
-        ui.hint(t, txt.T("A: TYPE   B: DELETE   OK: DONE", "A: TAIP   B: PADAM   OK: SIAP"))
+        ui.smallCenter(t, txt.T("A: type   B: delete", "A: taip   B: padam"), 103, art.CYAN)
+        ui.hint(t, txt.T("HOLD AN ARROW: MOVE FAST   OK: DONE", "TAHAN ANAK PANAH: LAJU   OK: SIAP"))
     }
 
     function nameMove(k: number) {
@@ -1043,11 +1053,11 @@ namespace mm {
     function renderSettings(t: Image) {
         background(t)
         ui.header(t, txt.T("SETTINGS", "TETAPAN"))
-        ui.option(t, txt.T("LEVEL", "TAHAP"), prof.diffName(prof.diff), 20, sel == 0)
-        ui.option(t, txt.T("MUSIC", "MUZIK"), prof.musicOn ? txt.T("ON", "HIDUP") : txt.T("OFF", "MATI"), 36, sel == 1)
-        ui.option(t, txt.T("TEACHER", "GURU"), prof.unlockAll ? txt.T("ALL OPEN", "SEMUA") : txt.T("NORMAL", "BIASA"), 52, sel == 2)
-        ui.option(t, txt.T("LANGUAGE", "BAHASA"), txt.T("ENGLISH", "MALAYSIA"), 68, sel == 3)
-        ui.item(t, txt.T("SWITCH PLAYER", "TUKAR PEMAIN"), 24, 86, 112, sel == 4)
+        ui.option(t, txt.T("LEVEL", "TAHAP"), prof.diffName(prof.diff), 17, sel == 0)
+        ui.option(t, txt.T("MUSIC", "MUZIK"), prof.musicOn ? txt.T("ON", "HIDUP") : txt.T("OFF", "MATI"), 32, sel == 1)
+        ui.option(t, txt.T("TEACHER", "GURU"), prof.unlockAll ? txt.T("ALL OPEN", "SEMUA") : txt.T("NORMAL", "BIASA"), 47, sel == 2)
+        ui.option(t, txt.T("LANGUAGE", "BAHASA"), txt.T("ENGLISH", "MALAYSIA"), 62, sel == 3)
+        ui.item(t, txt.T("SWITCH PLAYER", "TUKAR PEMAIN"), 24, 79, 112, sel == 4)
         const help = [
             txt.T("EASY = more time per sum", "MUDAH = lebih masa"),
             txt.T("Background music on or off", "Muzik latar: hidup/mati"),
@@ -1055,8 +1065,8 @@ namespace mm {
             txt.T("English or Bahasa Malaysia", "English / Bahasa Malaysia"),
             txt.T("Change to another student", "Tukar kepada murid lain")
         ][sel]
-        t.fillRect(0, 106, 160, 10, art.PANEL)
-        ui.small(t, help, 80 - help.length * 3, 108, art.CYAN)
+        t.fillRect(0, 97, 160, 10, art.PANEL)
+        ui.small(t, help, 80 - help.length * 3, 99, art.CYAN)
         ui.hint(t, txt.T("LEFT/RIGHT: CHANGE   B: BACK", "KIRI/KANAN: UBAH   B: KEMBALI"))
     }
 
@@ -1110,7 +1120,7 @@ namespace mm {
             const info = net.roomPhase[r] ? txt.T("BUSY", "SIBUK") : net.roomCount[r] + "/4"
             t.print(info, 142 - info.length * 6, y + 3, net.roomPhase[r] ? art.RED : fg, image.font8)
         }
-        ui.small(t, "radio " + (net.heard % 1000), 100, 110, art.GREY)
+        ui.small(t, "radio " + (net.heard % 1000), 100, 104, art.GREY)
         ui.hint(t, txt.T("A: OK   B: BACK", "A: OK   B: KEMBALI"))
     }
 
@@ -1195,7 +1205,7 @@ namespace mm {
         // players
         for (let i = 0; i < net.MAX; i++) {
             const x = 4 + i * 39
-            ui.box(t, x, 17, 36, 40, net.used[i] ? (i == net.mySlot ? art.BLUE : art.PANEL) : art.GREY)
+            ui.box(t, x, 17, 36, 38, net.used[i] ? (i == net.mySlot ? art.BLUE : art.PANEL) : art.GREY)
             if (net.used[i]) {
                 if (net.looks[i]) t.drawTransparentImage(net.looks[i], x + 12, 19)
                 ui.small(t, net.names[i], x + 18 - net.names[i].length * 3, 39, art.WHITE)
@@ -1214,7 +1224,7 @@ namespace mm {
         const rows = [txt.T("TOPIC", "TOPIK"), txt.T("LEVEL", "TAHAP"), txt.T("MONSTERS", "RAKSASA"), txt.T("TIMER", "MASA")]
         const vals = [maths.topicShort(net.topic), "" + net.level, "" + net.goal, timerName(net.timerIdx)]
         for (let i = 0; i < 4; i++) {
-            const y = 60 + i * 13
+            const y = 57 + i * 13
             const on = host && sel == i
             ui.box(t, 8, y, 144, 12, on ? art.BLUE : art.PANEL)
             const fg = on ? art.WHITE : art.LTGREY
@@ -1431,13 +1441,14 @@ namespace mm {
             case M_NAME: renderName(t); break
         }
         if (flashT > 0) {
-            t.fillRect(0, 108, 160, 11, art.RED)
-            t.print(flashText, 80 - flashText.length * 3, 111, art.WHITE, image.font5)
+            t.fillRect(0, 109, 160, 11, art.RED)
+            t.print(flashText, 80 - flashText.length * 3, 112, art.WHITE, image.font5)
         }
         if (panelOpen) renderPanel(t)
     }
 
     export function key(k: number) {
+        lastKeyMs = ms
         if (panelOpen) { keyPanel(k); return }
         switch (mode) {
             case M_TITLE: keyTitle(k); break
@@ -1477,6 +1488,7 @@ namespace mm {
     // the white button opens (or closes) the sound and screen panel on every screen.
     // Our handler replaces MakeCode's own system menu.
     function onMenu() {
+        lastKeyMs = ms
         if (panelOpen) closePanel()
         else openPanel()
     }

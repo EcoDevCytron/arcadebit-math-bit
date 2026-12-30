@@ -4,6 +4,8 @@
 // every wrong answer is really wrong, the numbers stay small in the early levels, and
 // everything fits on the screen), saves, every screen in English and Bahasa Malaysia stays
 // on the screen, a full adventure stage played through, and the right answer waits for A.
+// The screen is 160x120 (measured on a real ARCADE:BIT): nothing may be drawn at y 120 or
+// below, on any screen, in either language. The help line is the strip at y 110-119.
 const fs = require("fs"), path = require("path"), vm = require("vm")
 const root = process.argv[2] || "."
 const ts = require(path.resolve(process.argv[3] || "node_modules/pxt-core/built/web/typescript.js"))
@@ -16,25 +18,41 @@ const problems = []       // things drawn off the screen
 let where = ""            // which screen is being drawn (for messages)
 const font8 = { charWidth: 6, charHeight: 8 }
 const font5 = { charWidth: 6, charHeight: 5 }
+const SCREEN_H = 120      // the real ARCADE:BIT screen is 160x120
+const HINT_Y = 110        // the help line strip: y 110-119
+let inHint = false, inBackdrop = false
+let drawsThisFrame = []   // [lowest y, what] of each screen draw before the help line
+let hintThisFrame = []    // help lines drawn this frame
 class FakeImage {
-    constructor(w, h) { this.width = w; this.height = h }
+    // screen: the 160x120 picture the game draws on; guess: an img`` picture whose size the fake doesn't know
+    constructor(w, h, screen, guess) { this.width = w; this.height = h; this.screen = !!screen; this.guess = !!guess }
+    // anything on the screen must stay inside 0..159 x 0..119
+    low(x1, y1, x2, y2, what) {
+        if (!this.screen) return
+        if (x1 < 0 || y1 < 0 || x2 > 159 || y2 > SCREEN_H - 1) problems.push(`${where}: ${what}`)
+        if (!inHint && !inBackdrop && hintThisFrame.length == 0) drawsThisFrame.push([y2, what])
+    }
     print(s, x, y, col, font) {
         const f = font || font8
-        // on the screen, text must end above the help line (y 120), which only the tiny font uses
-        const bottom = this.width == 160 && this.height == 128 ? 121 : this.height
-        if (x < 0 || y < 0 || x + s.length * f.charWidth > this.width || y + f.charHeight > bottom)
+        if (this.screen) this.low(x, y, x + s.length * f.charWidth - 1, y + f.charHeight - 1, `"${s}" at ${x},${y}`)
+        else if (x < 0 || y < 0 || x + s.length * f.charWidth > this.width || y + f.charHeight > this.height)
             problems.push(`${where}: "${s}" at ${x},${y} in ${this.width}x${this.height}`)
     }
     inside(x, y) { return x >= 0 && x < this.width && y >= 0 && y < this.height }
-    setPixel(x, y) { if (this.width == 160 && !this.inside(x, y)) problems.push(`${where}: pixel ${x},${y}`) }
+    setPixel(x, y) { if (this.screen) this.low(x, y, x, y, `pixel ${x},${y}`) }
     getPixel() { return 0 }
-    drawLine(x1, y1, x2, y2) { if (this.width == 160 && this.height == 128 && (!this.inside(x1, y1) || !this.inside(x2, y2))) problems.push(`${where}: line ${x1},${y1}-${x2},${y2}`) }
-    fillRect(x, y, w, h) { if (this.width == 160 && this.height == 128 && (x < 0 || y < 0 || x + w > 160 || y + h > 128)) problems.push(`${where}: rect ${x},${y} ${w}x${h}`) }
-    fill() { } drawRect() { } fillCircle() { } drawCircle() { }
-    drawImage() { } drawTransparentImage() { }
-    clone() { return new FakeImage(this.width, this.height) }
+    drawLine(x1, y1, x2, y2) { if (this.screen) this.low(Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2), `line ${x1},${y1}-${x2},${y2}`) }
+    fillRect(x, y, w, h) { if (this.screen) this.low(x, y, x + w - 1, y + h - 1, `rect ${x},${y} ${w}x${h}`) }
+    drawRect(x, y, w, h) { this.fillRect(x, y, w, h) }
+    // circles may run off the top or the sides in a battle effect; the bottom is checked
+    fillCircle(x, y, r) { if (this.screen) this.low(0, 0, 0, y + r, `circle at ${x},${y} r ${r}`) }
+    drawCircle(x, y, r) { this.fillCircle(x, y, r) }
+    fill() { }
+    drawImage(im, x, y) { if (this.screen && im && !im.guess) this.low(0, 0, 0, y + im.height - 1, `picture ${im.width}x${im.height} at ${x},${y}`) }
+    drawTransparentImage(im, x, y) { this.drawImage(im, x, y) }
+    clone() { return new FakeImage(this.width, this.height, false, this.guess) }
     replace() { } flipX() { }
-    doubled() { return new FakeImage(this.width * 2, this.height * 2) }
+    doubled() { return new FakeImage(this.width * 2, this.height * 2, false, this.guess) }
 }
 const settingsStore = {}
 const handlers = {}       // button name -> handler
@@ -68,7 +86,7 @@ const ctx = {
         font8, font5, create: (w, h) => new FakeImage(w, h),
         scaledFont: (f, s) => ({ charWidth: f.charWidth * s, charHeight: f.charHeight * s })
     },
-    img: () => new FakeImage(140, 40),
+    img: () => new FakeImage(140, 40, false, true),
     sfx: new Proxy({}, { get: () => () => { } }),
     ledmatrix: { start() { }, setRow() { } },
 }
@@ -88,6 +106,17 @@ for (const f of FILES)
         { target: ts.ScriptTarget.ES2017 }), ctx, { filename: f })
 const { txt, maths, prof, battle, mm, ui, net } = ctx
 const LANGS = [0, 1]
+// watch the help line: what it says, and that the screen's own drawing stays above it
+const TINY_OK = /^[A-Za-z0-9 .:\-\/+()!?,]*$/
+const realHint = ui.hint, realBackdrop = ui.backdrop
+ui.hint = (t, s) => {
+    check(TINY_OK.test(s), "help line uses only tiny-font letters: " + s)
+    check(ui.tinyWidth(s) <= 156, `help line fits in 160 px (${ui.tinyWidth(s)}): ${s}`)
+    hintThisFrame.push(s)
+    inHint = true; realHint(t, s); inHint = false
+}
+ui.backdrop = (t, ms) => { inBackdrop = true; realBackdrop(t, ms); inBackdrop = false }
+check(ui.HINT_Y == HINT_Y, "the help line starts at y 110")
 
 // ---------- questions ----------
 // evaluate "1/2 x 3" style text with JS numbers
@@ -179,10 +208,28 @@ check(Object.keys(settingsStore).every(k => k.startsWith("mb_")), "save keys sta
 // ---------- every screen, both languages ----------
 const K = { up: 0, down: 1, left: 2, right: 3, A: 4, B: 5 }
 const DIRKEY = [K.up, K.left, K.right, K.down]
-function frame(label, ms) { where = label + " [" + (txt.lang ? "BM" : "EN") + "]"; now += ms || 50; updateFn(); renderFn(new FakeImage(160, 128)) }
+const visited = new Set()   // "screen:language" (the radio room also by phase)
+const covered = []          // things the help line covered
+const SCREEN_NAMES = ["title", "players", "menu", "worlds", "stages", "stage info", "battle", "result", "endless", "practice",
+    "scores", "my hero", "settings", "radio scan", "joining", "radio room", "message", "name"]
+function frame(label, ms) {
+    where = label + " [" + (txt.lang ? "BM" : "EN") + "]"
+    now += ms || 50
+    updateFn()
+    drawsThisFrame = []; hintThisFrame = []
+    renderFn(new FakeImage(160, SCREEN_H, true))
+    const id = mm.mode == M.ROOM ? "room phase " + net.phase : SCREEN_NAMES[mm.mode]
+    visited.add(id + ":" + txt.lang)
+    lastHints = hintThisFrame.slice()
+    // a help line that is always there must not cover the screen's own drawing
+    // (the menu's pops up over the picture after a quiet moment, on purpose)
+    if (hintThisFrame.length && mm.mode != M.MENU)
+        for (const [y2, what] of drawsThisFrame) if (y2 >= HINT_Y) covered.push(where + ": " + what)
+}
+let lastHints = []
 function key(k, label) { mm.key(k); frame(label || "after key " + k) }
 function menuBtn(label) { handlers.menu(); frame(label) }
-const M = { TITLE: 0, PROFILES: 1, MENU: 2, WORLDS: 3, STAGES: 4, INFO: 5, BATTLE: 6, RESULT: 7, ENDLESS: 8, PRACTICE: 9, SCORES: 10, HERO: 11, SETTINGS: 12, SCAN: 13, ROOM: 15, NAME: 17 }
+const M = { TITLE: 0, PROFILES: 1, MENU: 2, WORLDS: 3, STAGES: 4, INFO: 5, BATTLE: 6, RESULT: 7, ENDLESS: 8, PRACTICE: 9, SCORES: 10, HERO: 11, SETTINGS: 12, SCAN: 13, JOINING: 14, ROOM: 15, MSG: 16, NAME: 17 }
 const NAME_KEYS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 // type a name on the letter grid: hold RIGHT (the repeat handler) to get to each letter
 let repeatSteps = 0
@@ -290,6 +337,15 @@ for (const lang of LANGS) {
     check(prof.load(prof.slot) && prof.name == "SITI ALI", "hero saved")
     menuBtn("menu panel"); frame("menu panel"); panelLastRow("menu -> home"); check(mm.mode == M.TITLE, "the panel goes to the home screen")
     key(K.A, "title -> profiles"); key(K.A, "profiles -> menu"); check(mm.mode == M.MENU && prof.name == "SITI ALI", "back in")
+    // the menu has no free rows: its help line pops up after 6 s with no key, and goes on the next key
+    check(lastHints.length == 0, "no help line on the menu at first")
+    for (let i = 0; i < 50; i++) frame("menu wait", 100)
+    check(lastHints.length == 0, "no help line on the menu after 5 s")
+    for (let i = 0; i < 15; i++) frame("menu wait", 100)
+    check(lastHints.length == 1 && /PLAYERS|PEMAIN/.test(lastHints[0]), "the menu's help line pops up after 6 s: " + lastHints)
+    for (let i = 0; i < 100; i++) frame("menu wait", 100)
+    check(lastHints.length == 1, "and stays while nobody presses a key")
+    key(K.down, "menu"); check(lastHints.length == 0, "a key hides it"); key(K.up, "menu")
     while (mm.sel != 5) key(K.down, "menu")
     // settings: teacher ALL OPEN, then look at every row
     key(K.down, "menu")                    // MY HERO leaves the cursor on itself
@@ -377,11 +433,34 @@ for (const lang of LANGS) {
     key(K.down, "menu"); key(K.A, "radio")
     check(mm.mode == M.SCAN, "radio scan")
     for (let i = 0; i < 10; i++) frame("scan", 300)
+    // a room is heard: join it; nobody answers, so a message comes up
+    net.roomIds.push(77); net.roomNames.push("MEI"); net.roomCount.push(1); net.roomPhase.push(0); net.roomSeen.push(now)
+    frame("scan with a room")
+    key(K.down, "scan"); key(K.A, "join")
+    check(mm.mode == M.JOINING, "joining a room")
+    for (let i = 0; i < 70; i++) frame("joining", 100)
+    check(mm.mode == M.MSG, "no answer from the room shows a message")
+    key(K.A, "message -> scan"); check(mm.mode == M.SCAN, "A on the message goes back to the scan")
     key(K.A, "host")
     check(mm.mode == M.ROOM, "host a room")
     check(net.names[0] == "SITI A", "the room shows the radio name (6): " + net.names[0])
     menuBtn("room panel"); frame("room panel"); menuBtn("room panel close")
     for (let r = 0; r < 4; r++) for (let i = 0; i < 13; i++) { key(K.right, "room settings"); if (i == 12) key(K.down, "room") }
+    // a second player comes in: count down, battle, results, back to the room
+    net.used[1] = true; net.ids[1] = 99; net.names[1] = "MEI"; net.levels[1] = 3; net.last[1] = now
+    frame("room with 2")
+    key(K.A, "room start")
+    check(net.phase == net.P_COUNT, "the host starts the count down")
+    for (let i = 0; i < 20; i++) frame("room count", 100)
+    for (let i = 0; i < 30 && net.phase == net.P_COUNT; i++) frame("room count", 100)
+    check(net.phase == net.P_PLAY, "then the radio battle")
+    for (let i = 0; i < 3; i++) { key(DIRKEY[maths.correct], "radio battle"); for (let j = 0; j < 10; j++) frame("radio battle", 100) }
+    net.timeLeft = 0
+    frame("radio battle ends"); frame("radio results")
+    check(net.phase == net.P_RESULT, "the results")
+    for (let i = 0; i < 5; i++) frame("radio results", 100)
+    net.last[1] = now
+    key(K.A, "results -> room"); check(net.phase == net.P_LOBBY && mm.mode == M.ROOM, "A takes the host back to the room")
     key(K.B, "close room"); key(K.B, "scan -> menu")
     // high scores: every page
     key(K.down, "menu"); key(K.A, "scores")
@@ -394,7 +473,25 @@ for (const lang of LANGS) {
     check(mm.mode == M.TITLE, "the panel's HOME SCREEN on the players goes home")
 }
 const uniq = [...new Set(problems)]
-check(uniq.length == 0, uniq.length + " things drawn off the screen:\n  " + uniq.slice(0, 40).join("\n  "))
+check(uniq.length == 0, uniq.length + " things drawn off the 160x120 screen:\n  " + uniq.slice(0, 40).join("\n  "))
+const cov = [...new Set(covered)]
+check(cov.length == 0, cov.length + " things under the help line (y 110-119):\n  " + cov.slice(0, 40).join("\n  "))
+// every screen was drawn and checked, in both languages
+const want = SCREEN_NAMES.filter(n => n != "radio room").concat(["room phase 0", "room phase 1", "room phase 2", "room phase 3"])
+for (const lang of LANGS) for (const n of want) check(visited.has(n + ":" + lang), `the test drew "${n}" in ${lang ? "BM" : "EN"}`)
+// every help line in the code (also the ones the run above does not reach) fits
+const src = fs.readFileSync(path.join(root, "main.ts"), "utf8")
+let hintLines = 0
+for (const line of src.split("\n")) if (/\b(ui\.hint|idleHint)\(t,/.test(line)) {
+    hintLines++
+    for (const m of line.match(/"[^"]*"/g) || []) {
+        const lit = m.slice(1, -1)
+        const extra = /\+ pg \+/.test(line) ? ui.tinyWidth("7/7") : 0      // the scores page number
+        check(TINY_OK.test(lit) && ui.tinyWidth(lit) + extra <= 156, "help text fits in 160 px: " + lit)
+    }
+}
+check(hintLines >= 15, "help lines found in main.ts: " + hintLines)
+check(!/fillRect\(0, 120|, 12[0-9], art\./.test(src + fs.readFileSync(path.join(root, "ui.ts"), "utf8")), "nothing in the code is placed at y 120+")
 
 console.log(`${asked} questions checked`)
 console.log(`${oks} checks passed, ${fails} failed`)

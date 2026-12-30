@@ -14,7 +14,7 @@ MATH:BIT used to be called *Maths Monster Battle*. See [What changed from Maths 
 | ![Practice](docs/screenshots/10_practice.png) | ![My stats](docs/screenshots/11_my_stats.png) | ![My hero](docs/screenshots/12_my_hero.png) |
 | ![Settings](docs/screenshots/13_settings.png) | ![Worlds in BM](docs/screenshots/14_worlds_bm.png) | ![Players with long names](docs/screenshots/18_players_long.png) |
 | ![Typing a name](docs/screenshots/15_name_entry.png) | ![Holding RIGHT](docs/screenshots/16_name_hold.png) | ![OK on MY HERO](docs/screenshots/17_hero_ok.png) |
-| ![Sound and screen](docs/screenshots/20_sound_panel_home.png) | ![Sound and screen in a battle](docs/screenshots/19_sound_panel.png) | |
+| ![Sound and screen](docs/screenshots/20_sound_panel_home.png) | ![Sound and screen in a battle](docs/screenshots/19_sound_panel.png) | ![The menu's help line after 6 seconds](docs/screenshots/21_menu_help.png) |
 
 ## Put it on the console
 
@@ -47,7 +47,13 @@ Flashing replaces the game that's on the micro:bit, along with its saves. Back u
 | B | Back |
 | MENU (white button) | Opens **Sound & screen** on any screen (see below). In a battle it also pauses the game |
 
-The help line at the bottom of the ARCADE:BIT screen always shows the buttons for the current screen.
+Most screens have a **help line** with their buttons: a black strip with a blue line on top, along the bottom of the screen. The ARCADE:BIT screen is 160 x 120 pixels, so the strip sits at y 110 to 119, and each screen keeps its own drawing above it. Three screens are different:
+
+- **Main menu:** its 7 rows and your title fill the screen, so the help line (A: OK, B: PLAYERS) pops up over the bottom after **6 seconds without a key press** and goes away on the next key.
+- **MY HERO:** the blue tip line under the rows is the help. It changes with the chosen row (for example "A: save my hero" on OK).
+- **Home screen:** no help line. The bottom rows hold the copyright, and the two rows with the > cursor explain themselves.
+
+In a battle the 4 answers fill the bottom of the screen and the D-pad picture in the middle shows which button picks which answer, so there is no help line there either.
 
 ### Sound & screen (the white button)
 
@@ -199,4 +205,4 @@ npm test          # the logic tests below
 | `art.ts`, `logo.ts` | Colours, heroes, monsters, icons; the Cytron Education logo |
 | `sfx.ts`, `leds.ts` | Sound and music, micro:bit LEDs |
 
-`tests/logic.test.js` runs the game's code in Node. It checks over 100,000 questions in both languages: the marked answer is right, every wrong answer is really wrong, the early levels use small numbers, and everything fits on the screen. It also plays through every screen in English and Bahasa Malaysia looking for anything drawn off the screen, and plays a whole stage to check stars, unlocking and the wait for A. It types a 10-letter name with the held-arrow repeat, checks that old 6-letter saves still load and that the radio sends 6 characters, finishes MY HERO with OK (and with B), and checks the Sound & screen panel: volume and brightness limits, saving, the last row, and that a battle's timer stops while it is open. `tests/sim-steps.json` with `tests/tour-hooks.ts` makes the screenshots in the MakeCode simulator.
+`tests/logic.test.js` runs the game's code in Node. It checks over 100,000 questions in both languages: the marked answer is right, every wrong answer is really wrong, the early levels use small numbers, and everything fits on the screen. It also plays through every screen in English and Bahasa Malaysia (all 18, including joining a radio room, the message when nobody answers, and a radio battle's count down, battle and results) and fails if anything is drawn off the 160 x 120 screen, at y 120 or below, or under the help line. It checks that every help line uses only the tiny font's letters and fits in 160 pixels, and that the menu's help line pops up after 6 seconds and goes on the next key. It plays a whole stage to check stars, unlocking and the wait for A. It types a 10-letter name with the held-arrow repeat, checks that old 6-letter saves still load and that the radio sends 6 characters, finishes MY HERO with OK (and with B), and checks the Sound & screen panel: volume and brightness limits, saving, the last row, and that a battle's timer stops while it is open. `tests/sim-steps.json` with `tests/tour-hooks.ts` makes the screenshots in the MakeCode simulator.
