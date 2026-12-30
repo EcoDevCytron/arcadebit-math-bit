@@ -33,6 +33,10 @@ namespace prof {
     }
     export const ATTACK_LEVEL = [1, 3, 6, 10, 15, 20]
 
+    // names are up to 10 letters, digits and spaces (older saves have up to 6).
+    // Radio battles send only the first 6, so they stay the same as before.
+    export const NAME_MAX = 10
+
     // ---------------- global settings ----------------
     export let slot = 0
     export let musicOn = 1
@@ -92,6 +96,30 @@ namespace prof {
         }
     }
 
+    // ---------------- volume and brightness (the white button) ----------------
+    // kept apart from mb_cfg so older saves still load: mb_vol 0..10, mb_bri 1..10
+    export let volume = 5
+    export let bright = 10
+
+    export function loadSound() {
+        // first time: start from what the console already uses
+        volume = settings.exists("mb_vol") ? settings.readNumber("mb_vol") : Math.round(music.volume() / 25)
+        bright = settings.exists("mb_bri") ? settings.readNumber("mb_bri") : Math.round(screen.brightness() / 10)
+        volume = Math.clamp(0, 10, volume)
+        bright = Math.clamp(1, 10, bright)
+        applySound()
+    }
+
+    export function applySound() {
+        music.setVolume(volume * 25)
+        screen.setBrightness(bright * 10)
+    }
+
+    export function saveSound() {
+        settings.writeNumber("mb_vol", volume)
+        settings.writeNumber("mb_bri", bright)
+    }
+
     export function saveGlobal() {
         settings.writeString("mb_cfg", [VERSION, slot, musicOn, unlockAll, txt.lang].join(","))
     }
@@ -100,12 +128,18 @@ namespace prof {
         return settings.exists(key(i))
     }
 
-    // "KIARA  Lv 7" for the profile picker
-    export function summary(i: number): string {
+    // the name and level of a saved player, for the profile picker ("" if none)
+    export function slotName(i: number): string {
         if (!exists(i)) return ""
         const p = settings.readString(key(i)).split(",")
         if (p.length < 25) return ""
-        return p[p.length - 1] + "  Lv " + p[5]
+        return p[p.length - 1]
+    }
+    export function slotLevel(i: number): string {
+        if (!exists(i)) return ""
+        const p = settings.readString(key(i)).split(",")
+        if (p.length < 25) return ""
+        return p[5]
     }
 
     export function load(i: number): boolean {

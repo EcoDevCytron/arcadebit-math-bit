@@ -38,9 +38,12 @@ class FakeImage {
 }
 const settingsStore = {}
 const handlers = {}       // button name -> handler
+const repeats = {}        // button name -> "held down" repeat handler
+let repeatDefault = null
 let renderFn = null, updateFn = null
 let askAnswer = "KIARA"
-const button = name => ({ onEvent: (ev, f) => { if (ev == 1) handlers[name] = f } })
+const button = name => ({ onEvent: (ev, f) => { if (ev == 1) handlers[name] = f; else if (ev == 3) repeats[name] = f } })
+let volumeNow = 128, brightNow = 100
 const ctx = {
     console,
     Math: Object.create(Math),
@@ -53,8 +56,13 @@ const ctx = {
         writeNumber: (k, v) => { settingsStore[k] = v }, writeString: (k, v) => { settingsStore[k] = v },
         remove: k => { delete settingsStore[k] }
     },
-    controller: { A: button("A"), B: button("B"), up: button("up"), down: button("down"), left: button("left"), right: button("right"), menu: button("menu") },
-    ControllerButtonEvent: { Pressed: 1, Released: 2 },
+    controller: {
+        A: button("A"), B: button("B"), up: button("up"), down: button("down"), left: button("left"), right: button("right"), menu: button("menu"),
+        setRepeatDefault: (d, i) => { repeatDefault = [d, i] }
+    },
+    ControllerButtonEvent: { Pressed: 1, Released: 2, Repeated: 3 },
+    music: { setVolume: v => { volumeNow = v }, volume: () => volumeNow },
+    screen: { setBrightness: b => { brightNow = b }, brightness: () => brightNow },
     scene: { createRenderable: (z, f) => { renderFn = f } },
     image: {
         font8, font5, create: (w, h) => new FakeImage(w, h),
@@ -78,7 +86,7 @@ for (const f of FILES)
         .replace("    let mode = M_TITLE", "    export let mode = M_TITLE")
         .replace(/    let sel = 0(\r?\n)/, "    export let sel = 0$1"),    // let the test see which screen is up
         { target: ts.ScriptTarget.ES2017 }), ctx, { filename: f })
-const { txt, maths, prof, battle, mm, ui } = ctx
+const { txt, maths, prof, battle, mm, ui, net } = ctx
 const LANGS = [0, 1]
 
 // ---------- questions ----------
@@ -147,6 +155,24 @@ prof.remove(1)
 prof.create(2, "NEW"); check(prof.diff == 0, "new players start on EASY")
 prof.remove(2)
 txt.lang = 1; prof.saveGlobal(); txt.lang = 0; prof.loadGlobal(); check(txt.lang == 1, "language is saved")
+// names: up to 10 now; a save from before (6 letters) still loads
+check(prof.NAME_MAX == 10, "names can be 10 long")
+settingsStore["mb_p0"] = "1,0,4,1,3,7,50,2,0,9,2,40,35,30,8,12,20,44,40,38,12,16,26," + "3".repeat(12) + "0".repeat(60) + ",KIARA"
+check(prof.load(0) && prof.name == "KIARA" && prof.level == 7 && prof.slotName(0) == "KIARA" && prof.slotLevel(0) == "7", "an old save with a 6-letter name loads")
+prof.create(1, "SITI AISYA")
+prof.level = 12; prof.save(); prof.load(0); prof.load(1)
+check(prof.name == "SITI AISYA" && prof.level == 12 && prof.slotName(1) == "SITI AISYA", "a 10-letter name round trip")
+check(net.radioName() == "SITI A", "radio sends the first 6: " + net.radioName())
+prof.name = "AHMAD ALI"; check(net.radioName() == "AHMAD", "radio name has no space at the end: '" + net.radioName() + "'")
+check(prof.addScore(0, "MUHAMMAD12", 820, 7) == 0, "high score with a long name"); prof.loadScores(0)
+check(prof.hsNames[0] == "MUHAMMAD12" && prof.hsScores[0] == 820, "high score name kept")
+prof.remove(0); prof.remove(1); delete settingsStore["mb_hs0"]
+// volume and brightness: first time it starts from the console, then what was saved
+volumeNow = 128; brightNow = 100; prof.loadSound()
+check(prof.volume == 5 && prof.bright == 10, "sound starts from the console's own volume and brightness")
+prof.volume = 3; prof.bright = 6; prof.saveSound(); prof.volume = 9; prof.loadSound()
+check(prof.volume == 3 && prof.bright == 6 && volumeNow == 75 && brightNow == 60, "volume and brightness are saved and used")
+delete settingsStore["mb_vol"]; delete settingsStore["mb_bri"]
 txt.lang = 0; prof.saveGlobal()
 check(Object.keys(settingsStore).every(k => k.startsWith("mb_")), "save keys start with mb_")
 
@@ -156,7 +182,23 @@ const DIRKEY = [K.up, K.left, K.right, K.down]
 function frame(label, ms) { where = label + " [" + (txt.lang ? "BM" : "EN") + "]"; now += ms || 50; updateFn(); renderFn(new FakeImage(160, 128)) }
 function key(k, label) { mm.key(k); frame(label || "after key " + k) }
 function menuBtn(label) { handlers.menu(); frame(label) }
-const M = { TITLE: 0, PROFILES: 1, MENU: 2, WORLDS: 3, STAGES: 4, INFO: 5, BATTLE: 6, RESULT: 7, ENDLESS: 8, PRACTICE: 9, SCORES: 10, HERO: 11, SETTINGS: 12, SCAN: 13, ROOM: 15 }
+const M = { TITLE: 0, PROFILES: 1, MENU: 2, WORLDS: 3, STAGES: 4, INFO: 5, BATTLE: 6, RESULT: 7, ENDLESS: 8, PRACTICE: 9, SCORES: 10, HERO: 11, SETTINGS: 12, SCAN: 13, ROOM: 15, NAME: 17 }
+const NAME_KEYS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+// type a name on the letter grid: hold RIGHT (the repeat handler) to get to each letter
+let repeatSteps = 0
+function typeName(s, label) {
+    for (const c of s) {
+        const want = c == " " ? 36 : NAME_KEYS.indexOf(c)
+        let guard = 0
+        while (mm.nameSel != want && guard++ < 50) { repeats.right(); repeatSteps++; frame(label, 80) }
+        key(K.A, label)
+    }
+}
+// the white-button panel: go to the last row and press A
+function panelLastRow(label) {
+    check(mm.panelIsOpen(), "panel is open: " + label)
+    key(K.up, label); key(K.A, label)
+}
 
 // play the current battle: answer right (or wrong) until it ends
 function playBattle(label, right, maxMs) {
@@ -183,17 +225,72 @@ for (const lang of LANGS) {
     prof.loadGlobal()
     if (!renderFn) throw new Error("game did not start")
     // back to the title
-    while (mm.mode != M.TITLE) { if (mm.mode == M.MENU) key(K.B); else if (mm.mode == M.PROFILES) menuBtn("profiles"); else key(K.B) }
+    while (mm.mode != M.TITLE) { if (mm.mode == M.MENU) key(K.B); else if (mm.mode == M.PROFILES) { menuBtn("profiles"); panelLastRow("profiles -> home") } else key(K.B) }
     frame("title")
     if (lang == 1) { key(K.down, "title"); key(K.A, "title: language"); key(K.up, "title") }
     check(txt.lang == lang, "title switches the language")
+    // the white button on the title: volume, brightness, music (no last row here)
+    menuBtn("title panel")
+    check(mm.panelIsOpen(), "MENU opens the sound panel")
+    const v0 = prof.volume
+    key(K.right, "panel volume"); check(prof.volume == Math.min(10, v0 + 1) && volumeNow == prof.volume * 25, "RIGHT turns the volume up")
+    for (let i = 0; i < 12; i++) key(K.left, "panel volume"); check(prof.volume == 0 && volumeNow == 0, "volume goes down to 0")
+    for (let i = 0; i < 4; i++) key(K.right, "panel volume")
+    key(K.down, "panel"); for (let i = 0; i < 12; i++) key(K.left, "panel brightness")
+    check(prof.bright == 1 && brightNow == 10, "brightness stops at 1 (never black)")
+    for (let i = 0; i < 12; i++) key(K.right, "panel brightness"); check(prof.bright == 10, "brightness up to 10")
+    key(K.down, "panel"); key(K.A, "panel music"); check(prof.musicOn == 0, "A turns the music off"); key(K.right, "panel music"); check(prof.musicOn == 1, "and on")
+    key(K.down, "panel"); check(mm.mode == M.TITLE && mm.panelIsOpen(), "3 rows on the title")
+    menuBtn("title panel close")
+    check(!mm.panelIsOpen() && settingsStore["mb_vol"] == 4 && settingsStore["mb_bri"] == 10, "MENU closes the panel and saves")
+    menuBtn("title panel"); key(K.B, "panel close"); check(!mm.panelIsOpen() && mm.mode == M.TITLE, "B closes the panel")
     key(K.A, "title -> profiles")
     check(mm.mode == M.PROFILES, "Play opens the players")
     key(K.A, "new player")
-    check(mm.mode == M.HERO && prof.name == "KIARA", "a new player goes to MY HERO")
-    for (let r = 0; r < 5; r++) { for (let i = 0; i < 7; i++) key(K.right, "hero row " + r); key(K.down, "hero") }
-    key(K.B, "hero -> menu")
-    check(mm.mode == M.MENU, "menu")
+    check(mm.mode == M.NAME && mm.nameText == "", "a new player types a name")
+    key(K.B, "name: back"); check(mm.mode == M.PROFILES, "B on an empty name goes back")
+    key(K.A, "new player")
+    // OK with no name is refused
+    key(K.up, "name"); check(mm.nameSel == 36, "UP from A goes round to SPACE: " + mm.nameSel)
+    key(K.left, "name"); check(mm.nameSel == 35, "LEFT from SPACE is 9")
+    key(K.right, "name"); key(K.right, "name"); key(K.right, "name"); check(mm.nameSel == 38, "then DEL, OK")
+    key(K.A, "name: empty OK"); check(mm.mode == M.NAME, "OK needs a name")
+    key(K.right, "name"); check(mm.nameSel == 0, "RIGHT from OK wraps to A")
+    for (let i = 0; i < 27; i++) { const s0 = i; while (mm.nameSel != s0) key(K.right, "name"); key(K.down, "name"); key(K.up, "name"); check(mm.nameSel == s0, "down then up comes back " + s0) }
+    while (mm.nameSel != 0) key(K.right, "name")
+    key(K.A, "name: space first"); check(mm.nameText == "A", "type A")
+    key(K.B, "name: rub out"); check(mm.nameText == "", "B rubs out a letter")
+    repeatSteps = 0
+    typeName("SITI AISYA", "name: long")
+    check(mm.nameText == "SITI AISYA" && mm.nameSel == 38, "10 letters, then the cursor jumps to OK")
+    typeName("H", "name: 11th")
+    check(mm.nameText == "SITI AISYA", "the name stops at 10: " + mm.nameText)
+    check(repeatSteps > 40, "holding RIGHT moves along the letters: " + repeatSteps)
+    while (mm.nameSel != 38) key(K.left, "name")
+    check(repeatDefault && repeatDefault[0] == 400 && repeatDefault[1] == 80, "repeat after 400 ms, then every 80 ms: " + repeatDefault)
+    key(K.A, "name: OK")
+    check(mm.mode == M.HERO && prof.name == "SITI AISYA", "a new player goes to MY HERO with a 10-letter name")
+    const b0 = prof.body
+    key(K.down, "hero"); key(K.A, "hero body"); check(prof.body == (b0 + 1) % 4, "A on BODY changes it")
+    key(K.up, "hero")
+    for (let r = 0; r < 6; r++) { for (let i = 0; i < 7; i++) key(K.right, "hero row " + r); if (r < 5) key(K.down, "hero") }
+    check(mm.mode == M.HERO && mm.sel == 5, "the last row is OK")
+    // change the name from MY HERO: B rubs out, then OK
+    key(K.down, "hero"); check(mm.sel == 0, "OK wraps to NAME")
+    key(K.A, "hero -> name"); check(mm.mode == M.NAME && mm.nameText == "SITI AISYA", "the name to change")
+    for (let i = 0; i < 5; i++) key(K.B, "name: rub out")
+    typeName("ALI", "name: edit")
+    while (mm.nameSel != 38) key(K.left, "name")
+    key(K.A, "name: OK"); check(mm.mode == M.HERO && prof.name == "SITI ALI", "name changed: " + prof.name)
+    key(K.A, "hero -> name"); for (let i = 0; i <= 8; i++) key(K.B, "name: back")
+    check(mm.mode == M.HERO && prof.name == "SITI ALI", "B on an empty name keeps the old one")
+    key(K.up, "hero")
+    if (lang == 0) { key(K.A, "hero OK"); check(mm.mode == M.MENU, "OK on MY HERO goes to the menu") }
+    else { key(K.B, "hero B"); check(mm.mode == M.MENU, "B on MY HERO still goes to the menu") }
+    check(prof.load(prof.slot) && prof.name == "SITI ALI", "hero saved")
+    menuBtn("menu panel"); frame("menu panel"); panelLastRow("menu -> home"); check(mm.mode == M.TITLE, "the panel goes to the home screen")
+    key(K.A, "title -> profiles"); key(K.A, "profiles -> menu"); check(mm.mode == M.MENU && prof.name == "SITI ALI", "back in")
+    while (mm.sel != 5) key(K.down, "menu")
     // settings: teacher ALL OPEN, then look at every row
     key(K.down, "menu")                    // MY HERO leaves the cursor on itself
     key(K.A, "settings")
@@ -228,6 +325,7 @@ for (const lang of LANGS) {
     key(K.A, "info"); key(K.A, "fight")
     check(mm.mode == M.BATTLE, "battle starts")
     menuBtn("pause"); key(K.down, "pause"); key(K.up, "pause"); menuBtn("unpause")
+    check(!mm.panelIsOpen() && mm.mode == M.BATTLE, "MENU again goes back to the battle")
     playBattle("battle 1-1 right", true, 120000)
     check(mm.mode == M.RESULT && battle.won && prof.starAt(0, 0) == 3, "a perfect stage gets 3 stars")
     check(prof.stageOpen(0, 1), "winning opens the next stage")
@@ -243,6 +341,15 @@ for (const lang of LANGS) {
     key(K.down, "menu"); key(K.A, "endless")
     for (let t = 0; t < 6; t++) { frame("endless " + t); key(K.down, "endless") }
     key(K.A, "endless start")
+    // the panel stops the clock: a minute with it open and no question runs out
+    menuBtn("endless panel")
+    const hp0 = battle.heroHp, asked0 = battle.askedN
+    for (let i = 0; i < 600; i++) frame("endless panel", 100)
+    check(battle.heroHp == hp0 && battle.askedN == asked0 && !mm.inBattle(), "the battle waits while the panel is open")
+    key(K.B, "endless panel close")
+    for (let i = 0; i < 400; i++) frame("endless clock", 100)
+    check(battle.askedN > asked0 || battle.heroHp < hp0, "the clock runs again after closing")
+    for (let i = 0; i < 4; i++) key(K.A, "endless")
     playBattle("endless", false, 600000)
     check(mm.mode == M.RESULT, "endless ends")
     key(K.B, "endless result -> menu")
@@ -263,7 +370,7 @@ for (const lang of LANGS) {
     key(K.A, "practice start")
     check(mm.mode == M.BATTLE, "practice starts (screen " + mm.mode + ")")
     playBattle("practice", true, 8000)
-    menuBtn("practice pause"); key(K.down, "pause"); key(K.A, "finish")
+    menuBtn("practice pause"); panelLastRow("practice: finish")
     check(mm.mode == M.RESULT, "practice finish")
     key(K.B, "practice -> menu")
     // radio: scan, host, close
@@ -272,6 +379,8 @@ for (const lang of LANGS) {
     for (let i = 0; i < 10; i++) frame("scan", 300)
     key(K.A, "host")
     check(mm.mode == M.ROOM, "host a room")
+    check(net.names[0] == "SITI A", "the room shows the radio name (6): " + net.names[0])
+    menuBtn("room panel"); frame("room panel"); menuBtn("room panel close")
     for (let r = 0; r < 4; r++) for (let i = 0; i < 13; i++) { key(K.right, "room settings"); if (i == 12) key(K.down, "room") }
     key(K.B, "close room"); key(K.B, "scan -> menu")
     // high scores: every page
@@ -281,8 +390,8 @@ for (const lang of LANGS) {
     // profiles screen with saved players, delete dialog
     key(K.B, "menu -> profiles")
     key(K.B, "delete?"); key(K.B, "no")
-    menuBtn("profiles -> title")
-    check(mm.mode == M.TITLE, "MENU on the players goes home")
+    menuBtn("profiles panel"); panelLastRow("profiles -> title")
+    check(mm.mode == M.TITLE, "the panel's HOME SCREEN on the players goes home")
 }
 const uniq = [...new Set(problems)]
 check(uniq.length == 0, uniq.length + " things drawn off the screen:\n  " + uniq.slice(0, 40).join("\n  "))

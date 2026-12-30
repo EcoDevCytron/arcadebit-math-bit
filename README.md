@@ -12,7 +12,9 @@ MATH:BIT used to be called *Maths Monster Battle*. See [What changed from Maths 
 | ![Menu](docs/screenshots/04_menu.png) | ![Worlds](docs/screenshots/05_worlds.png) | ![Stages](docs/screenshots/06_stages.png) |
 | ![Stage info](docs/screenshots/07_stage_info.png) | ![Battle](docs/screenshots/08_battle.png) | ![The answer](docs/screenshots/09_answer.png) |
 | ![Practice](docs/screenshots/10_practice.png) | ![My stats](docs/screenshots/11_my_stats.png) | ![My hero](docs/screenshots/12_my_hero.png) |
-| ![Settings](docs/screenshots/13_settings.png) | ![Worlds in BM](docs/screenshots/14_worlds_bm.png) | |
+| ![Settings](docs/screenshots/13_settings.png) | ![Worlds in BM](docs/screenshots/14_worlds_bm.png) | ![Players with long names](docs/screenshots/18_players_long.png) |
+| ![Typing a name](docs/screenshots/15_name_entry.png) | ![Holding RIGHT](docs/screenshots/16_name_hold.png) | ![OK on MY HERO](docs/screenshots/17_hero_ok.png) |
+| ![Sound and screen](docs/screenshots/20_sound_panel_home.png) | ![Sound and screen in a battle](docs/screenshots/19_sound_panel.png) | |
 
 ## Put it on the console
 
@@ -43,9 +45,22 @@ Flashing replaces the game that's on the micro:bit, along with its saves. Back u
 | Up / Left / Right / Down | Pick an answer; move in menus |
 | A | OK; carry on after seeing the correct answer |
 | B | Back |
-| MENU | Pause in a battle (continue, or quit). On the players screen: back to the home screen |
+| MENU (white button) | Opens **Sound & screen** on any screen (see below). In a battle it also pauses the game |
 
 The help line at the bottom of the ARCADE:BIT screen always shows the buttons for the current screen.
+
+### Sound & screen (the white button)
+
+Press the white **MENU** button on any screen to open a small panel:
+
+| Row | What it does |
+|---|---|
+| VOLUME | LEFT/RIGHT: 0 (silent) to 10 |
+| BRIGHTNESS | LEFT/RIGHT: 1 to 10 (never fully dark) |
+| MUSIC | LEFT/RIGHT or A: background music on or off |
+| Last row | In a battle: **QUIT BATTLE** (or **FINISH PRACTICE**). In a radio room: **LEAVE THE ROOM**. Elsewhere: **HOME SCREEN**. (Not shown on the home screen) |
+
+UP/DOWN choose a row, LEFT/RIGHT change it, **B or MENU closes** the panel. In an adventure, endless or practice battle the game is **paused** while the panel is open: the question timer stops and no monster attacks. A radio battle can't stop for one player, so there the battle carries on behind the panel. Volume and brightness are kept when the console is switched off. The panel is the same as in the other Cytron Education ARCADE:BIT games.
 
 ## Game modes
 
@@ -115,11 +130,22 @@ Every right answer gives XP. Combos, stage wins, stars and radio battle wins giv
 | 30 | Monster Master | |
 | 40 | Math Legend | |
 
-Choose your attack in **MY HERO**, where you can also change your name, body (Kid, Robot, Cat, Blob), colour and hat.
+Choose your attack in **MY HERO**, where you can also change your name, body (Kid, Robot, Cat, Blob), colour and hat. LEFT/RIGHT (or A) changes the chosen row. When the hero is ready, go down to the green **OK** and press A. B also saves and goes back. Every change is saved straight away.
+
+### Typing a name
+
+Names can be up to **10** letters, digits and spaces (for example SITI AISYA). The name screen shows the alphabet, the digits, then **SPACE**, **DEL** and **OK**:
+
+- LEFT/RIGHT go through the keys in order (A, B, C ... 9, SPACE, DEL, OK, then back to A). UP/DOWN jump a row.
+- **Hold** an arrow and the cursor keeps moving: it starts after 0.4 seconds, then moves every 0.08 seconds.
+- A types the letter. B rubs out the last letter; with nothing left, B goes back without changing the name.
+- After the 10th letter the cursor jumps to OK.
+
+In a radio battle the other players see the first 6 characters of your name, the same as in older versions, so every MATH:BIT console can still battle together.
 
 ## Players, scores and settings
 
-- **3 player profiles per console.** Each one keeps its own name, hero, level, XP, stars and accuracy. Choose a profile at the start (B deletes one).
+- **3 player profiles per console.** Each one keeps its own name, hero, level, XP, stars and accuracy. Choose a profile at the start (B deletes one). Saves from earlier versions (names up to 6) load as they are.
 - **HIGH SCORES:**
   - Page 1 is **MY STATS**: accuracy for each topic, total stars, best combo and radio wins. It shows where a student needs more practice.
   - Pages 2 to 7 are the Endless top-5 tables for each topic, with names.
@@ -173,4 +199,4 @@ npm test          # the logic tests below
 | `art.ts`, `logo.ts` | Colours, heroes, monsters, icons; the Cytron Education logo |
 | `sfx.ts`, `leds.ts` | Sound and music, micro:bit LEDs |
 
-`tests/logic.test.js` runs the game's code in Node. It checks over 100,000 questions in both languages: the marked answer is right, every wrong answer is really wrong, the early levels use small numbers, and everything fits on the screen. It also plays through every screen in English and Bahasa Malaysia looking for anything drawn off the screen, and plays a whole stage to check stars, unlocking and the wait for A. `tests/sim-steps.json` with `tests/tour-hooks.ts` makes the screenshots in the MakeCode simulator.
+`tests/logic.test.js` runs the game's code in Node. It checks over 100,000 questions in both languages: the marked answer is right, every wrong answer is really wrong, the early levels use small numbers, and everything fits on the screen. It also plays through every screen in English and Bahasa Malaysia looking for anything drawn off the screen, and plays a whole stage to check stars, unlocking and the wait for A. It types a 10-letter name with the held-arrow repeat, checks that old 6-letter saves still load and that the radio sends 6 characters, finishes MY HERO with OK (and with B), and checks the Sound & screen panel: volume and brightness limits, saving, the last row, and that a battle's timer stops while it is open. `tests/sim-steps.json` with `tests/tour-hooks.ts` makes the screenshots in the MakeCode simulator.
