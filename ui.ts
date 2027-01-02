@@ -2,8 +2,9 @@
 //  MATH:BIT - drawing helpers in the Cytron Education style:
 //  navy background, slate panels, Cytron blue for the chosen
 //  row, white header text and a tiny help line at the bottom.
-//  Screen: 160x128 on the ARCADE:BIT, the simulator shows
-//  160x120, so only the help line lives below y = 120.
+//  Screen: 160x120 on the ARCADE:BIT (measured on the console)
+//  and in the simulator. Nothing may be drawn at y 120 or below:
+//  it is never seen. The help line is the strip at y 110-119.
 // ============================================================
 
 namespace ui {
@@ -58,10 +59,15 @@ namespace ui {
         t.print(title, 3, 2, art.WHITE, image.font8)
     }
 
-    /** controls reminder on the bottom line (only visible on the ARCADE:BIT screen) */
+    /** the help line: a black strip at the bottom of the screen (y 110-119) with a
+     *  blue line on top, in the tiny font. A screen keeps its own drawing above
+     *  HINT_Y; a screen with no room there shows it only after a while with no
+     *  key pressed (main.ts: idleHint) */
+    export const HINT_Y = 110
     export function hint(t: Image, s: string) {
-        t.fillRect(0, 120, 160, 8, art.BLACK)
-        tinyCenter(t, s, 121, art.LTGREY)
+        t.fillRect(0, HINT_Y, 160, 1, art.BLUE)
+        t.fillRect(0, HINT_Y + 1, 160, 9, art.BLACK)
+        tinyCenter(t, s, HINT_Y + 3, art.LTGREY)
     }
 
     // a big blocky word, made once
@@ -84,10 +90,10 @@ namespace ui {
         const step = Math.idiv(ms | 0, 90)
         for (let i = 0; i < 14; i++) {
             const x = (i * 47 + 11) % 156
-            const y = 127 - ((i * 29 + step) % 136)
+            const y = 119 - ((i * 29 + step) % 128)
             const g = SIGNS[i % 4]
             for (let k = 0; k < 9; k++)
-                if (g[k] && y + Math.idiv(k, 3) >= 0 && y + Math.idiv(k, 3) < 128) t.setPixel(x + k % 3, y + Math.idiv(k, 3), art.PANEL)
+                if (g[k] && y + Math.idiv(k, 3) >= 0 && y + Math.idiv(k, 3) < 120) t.setPixel(x + k % 3, y + Math.idiv(k, 3), art.PANEL)
         }
     }
 

@@ -20,16 +20,18 @@ namespace mm {
     const M_JOINING = 14
     const M_ROOM = 15
     const M_MSG = 16
+    const M_NAME = 17
 
     let mode = M_TITLE
     let sel = 0
     let ms = 0
     let lastTime = 0
-    let busy = false
     let msgText = ""
-    let paused = false
-    let pauseSel = 0
     let confirmDelete = false
+    // the white-button panel (volume, brightness, music, quit/home) over any screen
+    let panelOpen = false
+    let panelSel = 0
+    let panelChanged = false
 
     // adventure choices
     let worldSel = 0
@@ -70,10 +72,27 @@ namespace mm {
     }
     const GOALS = [3, 5, 8, 10]
 
+    // the help line on a screen with no free rows at the bottom: it pops up over
+    // the bottom of the picture after HINT_IDLE ms with no key, and goes on the
+    // next key (or screen). Only key presses count: Released never fires on a
+    // real ARCADE:BIT.
+    export const HINT_IDLE = 6000
+    let lastKeyMs = 0
+    function idleHint(t: Image, s: string) {
+        if (ms - lastKeyMs > HINT_IDLE) ui.hint(t, s)
+    }
+
     function setMode(m: number) {
         mode = m
         sel = 0
-        paused = false
+        lastKeyMs = ms
+        if (panelOpen && panelChanged) {
+            // the screen changed under the panel (e.g. the radio dropped): keep what was set
+            prof.saveSound()
+            prof.saveGlobal()
+        }
+        panelOpen = false
+        panelChanged = false
         confirmDelete = false
         if (m == M_ROOM) leds.show(leds.DIGITS[Math.clamp(0, 5, net.mySlot + 1)])
         else if (m == M_SCAN || m == M_JOINING) leds.show(leds.RADIO)
@@ -93,25 +112,18 @@ namespace mm {
         leds.show(leds.SAD)
     }
 
-    // names travel by radio as 6 plain letters/digits
+    // names: up to 10 plain letters, digits and spaces (radio sends the first 6)
     function cleanName(s: string): string {
         let out = ""
         if (!s) return out
         const up = s.toUpperCase()
-        for (let i = 0; i < up.length && out.length < 6; i++) {
+        for (let i = 0; i < up.length && out.length < prof.NAME_MAX; i++) {
             const c = up.charAt(i)
             if ((c >= "A" && c <= "Z") || (c >= "0" && c <= "9")) out += c
             else if (c == " " && out.length > 0) out += " "
         }
         while (out.length > 0 && out.charAt(out.length - 1) == " ") out = out.substr(0, out.length - 1)
         return out
-    }
-
-    function askName(): string {
-        busy = true
-        const s = game.askForString(txt.T("Your name (max 6)", "Nama anda (maks 6)"), 6)
-        busy = false
-        return cleanName(s)
     }
 
     function background(t: Image) {
@@ -141,7 +153,8 @@ namespace mm {
         ui.tinyCenter(t, "\u00A9 2026 Cytron Technologies Sdn Bhd.", 107, art.LTGREY)
         ui.tinyCenter(t, "All rights reserved.", 114, art.LTGREY)
         ui.tiny(t, "V" + VERSION, 141, 114, art.GREY)
-        ui.hint(t, txt.T("UP/DOWN: CHOOSE   A: OK", "ATAS/BAWAH: PILIH   A: OK"))
+        // no help line here: the copyright needs the bottom rows, and Play / Language
+        // with the > cursor explain themselves
     }
 
     function keyTitle(k: number) {
@@ -166,8 +179,18 @@ namespace mm {
         background(t)
         ui.header(t, txt.T("WHO IS PLAYING?", "SIAPA YANG BERMAIN?"))
         for (let i = 0; i < prof.SLOTS; i++) {
-            const s = prof.summary(i)
-            ui.item(t, (i + 1) + ". " + (s == "" ? txt.T("NEW PLAYER", "PEMAIN BARU") : s), 14, 24 + i * 20, 132, sel == i)
+            const nm = prof.slotName(i)
+            const y = 24 + i * 20
+            if (nm == "") ui.item(t, (i + 1) + ". " + txt.T("NEW PLAYER", "PEMAIN BARU"), 14, y, 132, sel == i)
+            else {
+                // a name can be 10 long: name on the left, level on the right
+                const on = sel == i
+                ui.box(t, 14, y, 132, 13, on ? art.BLUE : art.PANEL)
+                if (on) t.print(">", 17, y + 3, art.YELLOW, image.font8)
+                t.print((i + 1) + ". " + nm, 25, y + 3, on ? art.WHITE : art.LTGREY, image.font8)
+                const lv = txt.T("Lv ", "Tp ") + prof.slotLevel(i)
+                t.print(lv, 142 - lv.length * 6, y + 3, on ? art.YELLOW : art.LTGREY, image.font8)
+            }
         }
         if (confirmDelete) {
             ui.panel(t, 10, 40, 140, 40)
@@ -175,7 +198,7 @@ namespace mm {
             ui.center(t, txt.T("Delete this player?", "Padam pemain ini?"), 48, art.YELLOW)
             ui.center(t, txt.T("A: yes   B: no", "A: ya   B: tidak"), 62, art.WHITE)
         }
-        ui.hint(t, txt.T("A: PLAY   B: DELETE PLAYER   MENU: HOME", "A: MAIN   B: PADAM   MENU: UTAMA"))
+        ui.hint(t, txt.T("A: PLAY   B: DELETE PLAYER", "A: MAIN   B: PADAM PEMAIN"))
     }
 
     function keyProfiles(k: number) {
@@ -189,7 +212,6 @@ namespace mm {
         }
         if (k == ui.K_UP) { sel = (sel + 2) % 3; sfx.move() }
         else if (k == ui.K_DOWN) { sel = (sel + 1) % 3; sfx.move() }
-        else if (k == ui.K_MENU) { sfx.back(); setMode(M_TITLE) }
         else if (k == ui.K_B) {
             if (prof.exists(sel)) { confirmDelete = true; sfx.move() }
         } else if (k == ui.K_A) {
@@ -201,17 +223,8 @@ namespace mm {
                 sfx.select()
                 setMode(M_MENU)
             } else {
-                const n = askName()
-                if (n.length == 0) {
-                    sfx.denied()
-                    return
-                }
-                const s = sel
-                prof.create(s, n)
-                net.profileChanged()
-                refreshHero()
                 sfx.select()
-                setMode(M_HERO)
+                startName(true, sel)
             }
         }
     }
@@ -233,7 +246,7 @@ namespace mm {
         for (let i = 0; i < MENU_N; i++) ui.item(t, menuName(i), 30, 17 + i * 13, 120, i == sel)
         if (heroPics) t.drawTransparentImage(heroPics[Math.idiv(ms | 0, 300) & 1], 8, 70)
         ui.smallCenter(t, prof.title(), 111, art.YELLOW)
-        ui.hint(t, txt.T("A: OK   B: PLAYERS", "A: OK   B: PEMAIN"))
+        idleHint(t, txt.T("A: OK   B: PLAYERS", "A: OK   B: PEMAIN"))
     }
 
     function keyMenu(k: number) {
@@ -265,7 +278,7 @@ namespace mm {
         t.print(ts, 157 - ts.length * 6, 3, art.YELLOW, image.font8)
         const WC = [art.GREEN, art.PURPLE, art.ORANGE, art.CYAN, art.PINK, art.RED]
         for (let w = 0; w < prof.WORLDS; w++) {
-            const y = 17 + w * 15
+            const y = 17 + w * 14
             const open = prof.worldOpen(w)
             const on = w == sel
             ui.box(t, 6, y, 148, 13, on ? art.BLUE : art.PANEL)
@@ -277,7 +290,7 @@ namespace mm {
                 t.print(s, 150 - s.length * 6, y + 3, fg, image.font8)
             } else t.drawTransparentImage(art.lock, 142, y + 3)
         }
-        ui.smallCenter(t, maths.topicName(sel), 110, art.CYAN)
+        ui.smallCenter(t, maths.topicName(sel), 102, art.CYAN)
         ui.hint(t, txt.T("A: GO   B: BACK", "A: PILIH   B: KEMBALI"))
     }
 
@@ -315,7 +328,7 @@ namespace mm {
         return 22 + col * 38
     }
     function stageY(s: number): number {
-        return 28 + Math.idiv(s, 4) * 28
+        return 26 + Math.idiv(s, 4) * 27
     }
 
     function renderStages(t: Image) {
@@ -344,8 +357,8 @@ namespace mm {
             for (let k = 0; k < 3; k++) t.fillRect(x - 6 + k * 5, y + r + 3, 3, 3, k < st ? art.YELLOW : art.GREY)
         }
         const info = maths.levelName(topicOfWorld(worldSel), sel + 1)
-        t.fillRect(0, 108, 160, 11, art.PANEL)
-        t.print(info, 80 - info.length * 3, 111, art.WHITE, image.font5)
+        t.fillRect(0, 98, 160, 11, art.PANEL)
+        t.print(info, 80 - info.length * 3, 101, art.WHITE, image.font5)
         ui.hint(t, txt.T("D-PAD: PICK   A: GO   B: BACK", "D-PAD: PILIH   A: MULA   B: KEMBALI"))
     }
 
@@ -380,7 +393,7 @@ namespace mm {
     function renderInfo(t: Image) {
         background(t)
         ui.header(t, txt.T("STAGE ", "PERINGKAT ") + (worldSel + 1) + "-" + (stageSel + 1))
-        ui.panel(t, 6, 17, 148, 100)
+        ui.panel(t, 6, 17, 148, 91)
         const top = topicOfWorld(worldSel)
         ui.center(t, maths.topicName(top), 21, art.ORANGE)
         ui.center(t, maths.levelName(top, stageSel + 1), 32, art.WHITE)
@@ -389,8 +402,8 @@ namespace mm {
         ui.center(t, txt.T("Time: ", "Masa: ") + Math.idiv(adventureTime(), 1000) + txt.T("s a question", "s satu soalan"), 56, art.LTGREY)
         ui.center(t, txt.T("Level: ", "Tahap: ") + prof.diffName(prof.diff), 66, art.LTGREY)
         const tip = ui.wrap(txt.T("TIP: ", "TIP: ") + maths.tip(top), 25)
-        for (let i = 0; i < tip.length && i < 3; i++) ui.small(t, tip[i], 80 - tip[i].length * 3, 78 + i * 8, art.GREEN)
-        ui.stars(t, 67, 104, prof.starAt(worldSel, stageSel))
+        for (let i = 0; i < tip.length && i < 3; i++) ui.small(t, tip[i], 80 - tip[i].length * 3, 77 + i * 7, art.GREEN)
+        ui.stars(t, 67, 99, prof.starAt(worldSel, stageSel))
         ui.hint(t, txt.T("A: FIGHT!   B: BACK", "A: LAWAN!   B: KEMBALI"))
     }
 
@@ -432,13 +445,13 @@ namespace mm {
         for (let i = 0; i < maths.TOPICS; i++) {
             prof.loadScores(i)
             const best = prof.hsScores.length ? "" + prof.hsScores[0] : "-"
-            const y = 26 + i * 14
+            const y = 25 + i * 13
             ui.box(t, 10, y, 140, 12, i == sel ? art.BLUE : art.PANEL)
             const fg = i == sel ? art.WHITE : art.LTGREY
             t.print(maths.topicName(i), 14, y + 2, fg, image.font8)
             t.print(best, 146 - best.length * 6, y + 2, fg, image.font8)
         }
-        ui.smallCenter(t, txt.T("Level: ", "Tahap: ") + prof.diffName(prof.diff), 112, art.LTGREY)
+        ui.smallCenter(t, txt.T("Level: ", "Tahap: ") + prof.diffName(prof.diff), 103, art.LTGREY)
         ui.hint(t, txt.T("A: GO   B: BACK", "A: MULA   B: KEMBALI"))
     }
 
@@ -475,18 +488,18 @@ namespace mm {
         background(t)
         ui.header(t, txt.T("PRACTICE", "LATIHAN"))
         ui.smallCenter(t, txt.T("No losing - just learning!", "Tiada kalah, cuma belajar!"), 17, art.WHITE)
-        ui.option(t, txt.T("TOPIC", "TOPIK"), maths.topicShort(prTopic), 26, sel == 0)
-        ui.option(t, txt.T("LEVEL", "TAHAP"), prLevel == 0 ? txt.T("AUTO", "AUTO") : "" + prLevel, 41, sel == 1)
-        ui.option(t, txt.T("TIMER", "MASA"), timerName(prTimer), 56, sel == 2)
-        let y = 71
+        ui.option(t, txt.T("TOPIC", "TOPIK"), maths.topicShort(prTopic), 25, sel == 0)
+        ui.option(t, txt.T("LEVEL", "TAHAP"), prLevel == 0 ? txt.T("AUTO", "AUTO") : "" + prLevel, 39, sel == 1)
+        ui.option(t, txt.T("TIMER", "MASA"), timerName(prTimer), 53, sel == 2)
+        let y = 67
         if (prTopic == maths.T_MUL) {
             ui.option(t, txt.T("TABLE", "SIFIR"), prTable == 0 ? txt.T("BY LEVEL", "IKUT TAHAP") : prTable + "x", y, sel == 3)
-            y += 15
+            y += 14
         }
         ui.item(t, txt.T("START", "MULA"), 40, y, 80, sel == practiceRows() - 1)
         const lvName = prLevel == 0 ? txt.T("Harder as you improve", "Makin sukar ikut kemajuan") : maths.levelName(prTopic, prLevel)
-        t.fillRect(0, 106, 160, 10, art.PANEL)
-        t.print(lvName, 80 - lvName.length * 3, 108, art.CYAN, image.font5)
+        t.fillRect(0, 97, 160, 10, art.PANEL)
+        t.print(lvName, 80 - lvName.length * 3, 99, art.CYAN, image.font5)
         ui.hint(t, txt.T("UP/DOWN: PICK   LEFT/RIGHT: CHANGE", "ATAS/BAWAH: PILIH   KIRI/KANAN: UBAH"))
     }
 
@@ -533,28 +546,9 @@ namespace mm {
     // ============================================================
     function renderBattle(t: Image) {
         battle.render(t, versusHud)
-        if (paused) {
-            ui.panel(t, 24, 28, 112, 50)
-            ui.frame(t, 24, 28, 112, 50, art.BLUE)
-            ui.center(t, txt.T("PAUSED", "BERHENTI SEKEJAP"), 33, art.YELLOW)
-            const opts = [txt.T("CONTINUE", "SAMBUNG"), battle.mode == battle.MODE_PRACTICE ? txt.T("FINISH", "SELESAI") : txt.T("QUIT", "KELUAR")]
-            for (let i = 0; i < 2; i++) ui.item(t, opts[i], 32, 46 + i * 15, 96, pauseSel == i)
-        }
     }
 
     function keyBattle(k: number) {
-        if (paused) {
-            if (k == ui.K_UP || k == ui.K_DOWN) { pauseSel = 1 - pauseSel; sfx.move() }
-            else if (k == ui.K_B) { paused = false }
-            else if (k == ui.K_A) {
-                paused = false
-                if (pauseSel == 1) {
-                    if (battle.mode == battle.MODE_PRACTICE || battle.mode == battle.MODE_ENDLESS) endBattle()
-                    else { sfx.back(); setMode(M_STAGES); sel = stageSel }
-                }
-            }
-            return
-        }
         if (k == ui.K_UP) battle.answer(0)
         else if (k == ui.K_LEFT) battle.answer(1)
         else if (k == ui.K_RIGHT) battle.answer(2)
@@ -614,8 +608,8 @@ namespace mm {
 
     function renderResult(t: Image) {
         background(t)
-        ui.panel(t, 6, 6, 148, 110)
-        ui.frame(t, 6, 6, 148, 110, art.BLUE)
+        ui.panel(t, 6, 6, 148, 104)
+        ui.frame(t, 6, 6, 148, 104, art.BLUE)
         ui.center(t, resTitle, 11, battle.won || battle.mode != battle.MODE_ADVENTURE ? art.YELLOW : art.RED)
         let y = 22
         if (battle.mode == battle.MODE_ADVENTURE && battle.won) {
@@ -640,7 +634,7 @@ namespace mm {
         if (resUnlock != "") ui.small(t, resUnlock, 80 - resUnlock.length * 3, y, art.CYAN)
         if (resUnlock2 != "") ui.small(t, resUnlock2, 80 - resUnlock2.length * 3, y + 8, art.CYAN)
         if (battle.mode == battle.MODE_ADVENTURE && !battle.won)
-            ui.smallCenter(t, txt.T("Tip: try PRACTICE first!", "Tip: cuba LATIHAN dahulu!"), 106, art.LTGREY)
+            ui.smallCenter(t, txt.T("Tip: try PRACTICE first!", "Tip: cuba LATIHAN dahulu!"), 100, art.LTGREY)
         ui.hint(t, battle.mode == battle.MODE_ADVENTURE ? txt.T("A: NEXT   B: MAP", "A: SETERUSNYA   B: PETA") : txt.T("A: AGAIN   B: MENU", "A: LAGI   B: MENU"))
     }
 
@@ -703,15 +697,15 @@ namespace mm {
             for (let i = 0; i < prof.hsNames.length; i++) {
                 const y = 25 + i * 13
                 const c = i == 0 ? art.YELLOW : art.WHITE
-                t.print((i + 1) + ". " + prof.hsNames[i], 16, y, c, image.font8)
-                ui.small(t, txt.T("Lv", "Tp") + prof.hsLevels[i], 94, y + 1, art.LTGREY)
+                t.print((i + 1) + ". " + prof.hsNames[i], 13, y, c, image.font8)   // 10 letters end at x 90
+                ui.small(t, txt.T("Lv", "Tp") + prof.hsLevels[i], 96, y + 1, art.LTGREY)
                 const s = "" + prof.hsScores[i]
                 t.print(s, 145 - s.length * 6, y, c, image.font8)
             }
             ui.smallCenter(t, txt.T("Endless mode scores", "Markah mod Tanpa Henti"), 98, art.LTGREY)
         }
-        ui.smallCenter(t, (scoresPage + 1) + " / 7", 113, art.LTGREY)
-        ui.hint(t, txt.T("LEFT/RIGHT: PAGE   B: BACK", "KIRI/KANAN: HALAMAN   B: KEMBALI"))
+        const pg = (scoresPage + 1) + "/7"
+        ui.hint(t, txt.T("LEFT/RIGHT: PAGE " + pg + "   B: BACK", "KIRI/KANAN: HALAMAN " + pg + "   B: KEMBALI"))
     }
 
     function keyScores(k: number) {
@@ -727,19 +721,21 @@ namespace mm {
         return txt.T(["NAME", "BODY", "COLOUR", "HAT", "POWER"][i], ["NAMA", "BADAN", "WARNA", "TOPI", "KUASA"][i])
     }
 
+    const HERO_ROWS = 6       // NAME BODY COLOUR HAT POWER, then OK
     function renderHero(t: Image) {
         background(t)
         ui.header(t, txt.T("MY HERO", "WIRA SAYA"))
         ui.box(t, 4, 17, 46, 72, art.PANEL)
         t.fillRect(4, 79, 46, 10, art.GREEN)
         if (heroBig) t.drawTransparentImage(heroBig, 9, 25)
-        ui.small(t, prof.name, 27 - prof.name.length * 3, 19, art.YELLOW)
+        // the panel is 46 wide: a long name is shown in the NAME row only
+        if (prof.name.length <= 7) ui.small(t, prof.name, 27 - prof.name.length * 3, 19, art.YELLOW)
         ui.small(t, txt.T("Lv ", "Tp ") + prof.level, 6, 92, art.WHITE)
         ui.bar(t, 4, 100, 46, 5, prof.xp, prof.xpNeed(prof.level), art.YELLOW)
         for (let i = 0; i < 5; i++) {
-            const y = 17 + i * 17
+            const y = 17 + i * 15
             const on = i == sel
-            ui.box(t, 54, y, 102, 14, on ? art.BLUE : art.PANEL)
+            ui.box(t, 54, y, 102, 13, on ? art.BLUE : art.PANEL)
             const fg = on ? art.WHITE : art.LTGREY
             ui.small(t, heroRow(i), 57, y + 4, on ? art.YELLOW : art.LTGREY)
             let v = ""
@@ -752,15 +748,24 @@ namespace mm {
                 t.drawRect(112, y + 3, 38, 8, art.WHITE)
             } else ui.small(t, v, 152 - v.length * 6, y + 4, fg)
         }
-        const tip = sel == 0 ? txt.T("A: change your name", "A: tukar nama") : sel == 4 ? txt.T("New power: Lv 3,6,10,15,20", "Kuasa baru Tp 3,6,10,15,20") : txt.T("LEFT/RIGHT: change", "KIRI/KANAN: tukar")
-        ui.smallCenter(t, tip, 110, art.CYAN)
-        ui.hint(t, txt.T("B: DONE", "B: SIAP"))
+        // OK: finish the design (always green so it is easy to find)
+        const okOn = sel == 5
+        ui.box(t, 54, 92, 102, 13, art.GREEN)
+        if (okOn) {
+            ui.frame(t, 54, 92, 102, 13, art.YELLOW)
+            t.print(">", 58, 95, art.YELLOW, image.font8)
+        }
+        ui.centerAt(t, "OK", 105, 95, okOn ? art.WHITE : art.BG)
+        const tip = sel == 0 ? txt.T("A: change your name", "A: tukar nama") : sel == 4 ? txt.T("New power: Lv 3,6,10,15,20", "Kuasa baru Tp 3,6,10,15,20")
+            : sel == 5 ? txt.T("A: save my hero", "A: simpan wira saya") : txt.T("LEFT/RIGHT or A: change", "KIRI/KANAN atau A: tukar")
+        ui.smallCenter(t, tip, 110, art.CYAN)       // the help line of this screen
     }
 
     function keyHero(k: number) {
-        if (k == ui.K_UP) { sel = (sel + 4) % 5; sfx.move() }
-        else if (k == ui.K_DOWN) { sel = (sel + 1) % 5; sfx.move() }
-        else if (k == ui.K_LEFT || k == ui.K_RIGHT) {
+        if (k == ui.K_UP) { sel = (sel + HERO_ROWS - 1) % HERO_ROWS; sfx.move() }
+        else if (k == ui.K_DOWN) { sel = (sel + 1) % HERO_ROWS; sfx.move() }
+        else if (k == ui.K_LEFT || k == ui.K_RIGHT || (k == ui.K_A && sel >= 1 && sel <= 4)) {
+            // A on BODY / COLOUR / HAT / POWER changes it, like RIGHT
             const d = k == ui.K_LEFT ? -1 : 1
             if (sel == 1) prof.body = (prof.body + 4 + d) % 4
             else if (sel == 2) prof.colour = (prof.colour + 8 + d) % 8
@@ -778,17 +783,267 @@ namespace mm {
             refreshHero()
             prof.save()
         } else if (k == ui.K_A && sel == 0) {
-            const n = askName()
-            if (n.length > 0) {
-                prof.name = n
-                prof.save()
-                sfx.select()
-            } else sfx.denied()
-        } else if (k == ui.K_B || k == ui.K_A) {
+            sfx.select()
+            startName(false, prof.slot)
+        } else if (k == ui.K_B || (k == ui.K_A && sel == 5)) {
+            // OK and B both keep the design (every change is already saved) and go to the menu
             prof.save()
-            sfx.back()
+            if (k == ui.K_A) sfx.select()
+            else sfx.back()
             setMode(M_MENU)
             sel = 5
+        }
+    }
+
+    // ============================================================
+    //  name entry: a grid of letters and digits, then SPACE, DEL, OK.
+    //  LEFT/RIGHT walk through the keys in order (A, B, C ... 9,
+    //  SPACE, DEL, OK) and UP/DOWN jump a row. Hold a direction and
+    //  it keeps moving: after 400 ms, then every 80 ms.
+    // ============================================================
+    const NAME_KEYS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+    const NAME_COLS = 9
+    const NK_SPACE = 36
+    const NK_DEL = 37
+    const NK_OK = 38
+    const NK_COUNT = 39
+    // the engine raises the first Repeated as soon as the delay has passed, then one per interval.
+    // Only Pressed and Repeated are used: Released never arrives on a real ARCADE:BIT.
+    export const REPEAT_DELAY = 400
+    export const REPEAT_EVERY = 80
+    export let nameText = ""
+    export let nameSel = 0
+    let nameNew = false                   // true: a new player in slot nameSlot
+    let nameSlot = 0
+
+    function startName(isNew: boolean, slot: number) {
+        nameNew = isNew
+        nameSlot = slot
+        nameText = isNew ? "" : prof.name
+        nameSel = nameText.length >= prof.NAME_MAX ? NK_OK : 0
+        setMode(M_NAME)
+    }
+
+    // the top-left corner of key i
+    function nameKeyX(i: number): number {
+        return i < NK_SPACE ? 8 + (i % NAME_COLS) * 16 : 8 + (i - NK_SPACE) * 49
+    }
+    function nameKeyY(i: number): number {
+        return i < NK_SPACE ? 36 + Math.idiv(i, NAME_COLS) * 13 : 90
+    }
+
+    function renderName(t: Image) {
+        background(t)
+        ui.header(t, nameNew ? txt.T("NEW PLAYER", "PEMAIN BARU") : txt.T("YOUR NAME", "NAMA ANDA"))
+        const n = prof.NAME_MAX
+        // the name so far, one box per letter
+        ui.box(t, 18, 16, 124, 17, art.BLACK)
+        for (let i = 0; i < n; i++) {
+            const x = 20 + i * 12
+            if (i < nameText.length) t.print(nameText.charAt(i), x + 3, 20, art.WHITE, image.font8)
+            const cursor = i == nameText.length && (Math.idiv(ms | 0, 300) & 1) == 0
+            t.fillRect(x + 1, 29, 10, 1, cursor ? art.YELLOW : art.GREY)
+        }
+        const count = nameText.length + "/" + n
+        ui.small(t, count, 157 - count.length * 6, 4, art.LTGREY)
+        // the keys
+        for (let i = 0; i < NK_COUNT; i++) {
+            const x = nameKeyX(i)
+            const y = nameKeyY(i)
+            const on = i == nameSel
+            const w = i < NK_SPACE ? 15 : 46
+            let fill = on ? art.BLUE : art.PANEL
+            if (i == NK_OK) fill = on ? art.BLUE : art.GREEN
+            ui.box(t, x, y, w, 12, fill)
+            if (on) ui.frame(t, x, y, w, 12, art.YELLOW)
+            const fg = on ? art.WHITE : i == NK_OK ? art.BG : art.LTGREY
+            let s = ""
+            if (i < NK_SPACE) s = NAME_KEYS.charAt(i)
+            else if (i == NK_SPACE) s = txt.T("SPACE", "RUANG")
+            else if (i == NK_DEL) s = txt.T("DEL", "PADAM")
+            else s = "OK"
+            t.print(s, x + (w >> 1) - s.length * 3, y + 2, fg, image.font8)
+        }
+        ui.smallCenter(t, txt.T("A: type   B: delete", "A: taip   B: padam"), 103, art.CYAN)
+        ui.hint(t, txt.T("HOLD AN ARROW: MOVE FAST   OK: DONE", "TAHAN ANAK PANAH: LAJU   OK: SIAP"))
+    }
+
+    function nameMove(k: number) {
+        const s = nameSel
+        if (k == ui.K_RIGHT) nameSel = (s + 1) % NK_COUNT
+        else if (k == ui.K_LEFT) nameSel = (s + NK_COUNT - 1) % NK_COUNT
+        else if (k == ui.K_DOWN) {
+            if (s < NK_SPACE - NAME_COLS) nameSel = s + NAME_COLS
+            else if (s < NK_SPACE) nameSel = NK_SPACE + Math.idiv(s % NAME_COLS, 3)
+            else nameSel = (s - NK_SPACE) * 3 + 1                       // back to the top row
+        } else if (k == ui.K_UP) {
+            if (s >= NAME_COLS && s < NK_SPACE) nameSel = s - NAME_COLS
+            else if (s < NAME_COLS) nameSel = NK_SPACE + Math.idiv(s, 3)  // round to the bottom row
+            else nameSel = NK_SPACE - NAME_COLS + (s - NK_SPACE) * 3 + 1
+        }
+    }
+
+    function nameDone() {
+        const n = cleanName(nameText)
+        if (n.length == 0) {
+            sfx.denied()
+            flash(txt.T("Type a name first", "Taip nama dahulu"))
+            return
+        }
+        sfx.select()
+        if (nameNew) {
+            prof.create(nameSlot, n)
+            net.profileChanged()
+            refreshHero()
+            setMode(M_HERO)
+        } else {
+            prof.name = n
+            prof.save()
+            net.profileChanged()
+            setMode(M_HERO)
+        }
+    }
+
+    function nameCancel() {
+        sfx.back()
+        if (nameNew) {
+            setMode(M_PROFILES)
+            sel = nameSlot
+        } else setMode(M_HERO)
+    }
+
+    function keyName(k: number) {
+        if (k == ui.K_UP || k == ui.K_DOWN || k == ui.K_LEFT || k == ui.K_RIGHT) {
+            nameMove(k)
+            sfx.move()
+        } else if (k == ui.K_B) {
+            // B rubs out the last letter; with nothing left it goes back
+            if (nameText.length > 0) { nameText = nameText.substr(0, nameText.length - 1); sfx.move() }
+            else nameCancel()
+        } else if (k == ui.K_A) {
+            if (nameSel == NK_OK) { nameDone(); return }
+            if (nameSel == NK_DEL) {
+                if (nameText.length > 0) { nameText = nameText.substr(0, nameText.length - 1); sfx.move() }
+                else sfx.denied()
+                return
+            }
+            const c = nameSel == NK_SPACE ? " " : NAME_KEYS.charAt(nameSel)
+            // no space first or two in a row, and at most 10
+            if (nameText.length >= prof.NAME_MAX || (c == " " && (nameText.length == 0 || nameText.charAt(nameText.length - 1) == " "))) {
+                sfx.denied()
+                return
+            }
+            nameText += c
+            sfx.select()
+            if (nameText.length >= prof.NAME_MAX) nameSel = NK_OK     // full: jump to OK
+        }
+    }
+
+    // ============================================================
+    //  the white (MENU) button: sound and screen panel
+    //  UP/DOWN choose, LEFT/RIGHT change, A on the last row,
+    //  B or MENU closes. A single-player battle waits while it is open.
+    // ============================================================
+    function panelAction(): string {
+        if (mode == M_TITLE) return ""
+        if (mode == M_BATTLE) return battle.mode == battle.MODE_PRACTICE ? txt.T("FINISH PRACTICE", "TAMAT LATIHAN") : txt.T("QUIT BATTLE", "KELUAR")
+        if (mode == M_ROOM || mode == M_JOINING) return txt.T("LEAVE THE ROOM", "KELUAR BILIK")
+        return txt.T("HOME SCREEN", "SKRIN UTAMA")
+    }
+    function panelRows(): number {
+        return panelAction() == "" ? 3 : 4
+    }
+
+    function openPanel() {
+        panelOpen = true
+        panelSel = 0
+        panelChanged = false
+        sfx.move()
+    }
+    function closePanel() {
+        panelOpen = false
+        // write to flash only when something changed
+        if (panelChanged) {
+            prof.saveSound()
+            prof.saveGlobal()
+        }
+        panelChanged = false
+        sfx.back()
+    }
+
+    function renderPanel(t: Image) {
+        const rows = panelRows()
+        const x = 12, y = 16, w = 136
+        const h = 34 + rows * 15
+        ui.box(t, x + 2, y + 2, w, h, art.BLACK)
+        ui.box(t, x, y, w, h, art.PANEL)
+        ui.frame(t, x, y, w, h, art.BLUE)
+        t.fillRect(x + 1, y + 1, w - 2, 11, art.BLUE)
+        ui.centerAt(t, txt.T("SOUND & SCREEN", "BUNYI & SKRIN"), 80, y + 3, art.WHITE)
+        const labels = [txt.T("VOLUME", "KELANTANGAN"), txt.T("BRIGHTNESS", "KECERAHAN"), txt.T("MUSIC", "MUZIK")]
+        for (let i = 0; i < rows; i++) {
+            const yy = y + 16 + i * 15
+            const on = i == panelSel
+            ui.box(t, x + 4, yy, w - 8, 13, on ? art.BLUE : art.BG)
+            if (on) t.print(">", x + 6, yy + 3, art.YELLOW, image.font8)
+            if (i == 3) {
+                const s = panelAction()
+                ui.centerAt(t, s, 80, yy + 3, on ? art.WHITE : art.ORANGE)
+                continue
+            }
+            ui.small(t, labels[i], x + 14, yy + 4, on ? art.WHITE : art.LTGREY)
+            if (i < 2) {
+                const v = i == 0 ? prof.volume : prof.bright
+                for (let b = 0; b < 10; b++)
+                    t.fillRect(x + w - 48 + b * 4, yy + 10 - b, 3, b + 2, b < v ? (on ? art.YELLOW : art.CYAN) : art.GREY)
+            } else {
+                const s = prof.musicOn ? txt.T("ON", "HIDUP") : txt.T("OFF", "MATI")
+                t.print(s, x + w - 10 - s.length * 6, yy + 3, on ? art.WHITE : art.LTGREY, image.font8)
+            }
+        }
+        const by = y + 20 + rows * 15
+        ui.smallCenter(t, txt.T("LEFT/RIGHT: change", "KIRI/KANAN: ubah"), by, art.CYAN)
+        const note = mode == M_ROOM && net.phase == net.P_PLAY ? txt.T("The battle goes on!", "Pertempuran diteruskan!")
+            : mode == M_BATTLE ? txt.T("Paused.  B: back to it", "Rehat.  B: sambung") : txt.T("B: close", "B: tutup")
+        ui.smallCenter(t, note, by + 8, mode == M_ROOM ? art.ORANGE : art.LTGREY)
+    }
+
+    function keyPanel(k: number) {
+        const rows = panelRows()
+        if (k == ui.K_B || k == ui.K_MENU) { closePanel(); return }
+        if (k == ui.K_UP) { panelSel = (panelSel + rows - 1) % rows; sfx.move() }
+        else if (k == ui.K_DOWN) { panelSel = (panelSel + 1) % rows; sfx.move() }
+        else if (k == ui.K_LEFT || k == ui.K_RIGHT || k == ui.K_A) {
+            const d = k == ui.K_LEFT ? -1 : 1
+            if (panelSel < 3) panelChanged = true
+            if (panelSel == 0 && k != ui.K_A) {
+                prof.volume = Math.clamp(0, 10, prof.volume + d)
+                prof.applySound()
+                sfx.move()          // so you hear the new volume
+            } else if (panelSel == 1 && k != ui.K_A) {
+                prof.bright = Math.clamp(1, 10, prof.bright + d)
+                prof.applySound()
+                sfx.move()
+            } else if (panelSel == 2) {
+                prof.musicOn = prof.musicOn ? 0 : 1
+                sfx.move()
+            } else if (panelSel == 3 && k == ui.K_A) panelGo()
+        }
+    }
+
+    // the last row: quit the battle, leave the radio room, or go home
+    function panelGo() {
+        closePanel()
+        if (mode == M_BATTLE) {
+            if (battle.mode == battle.MODE_PRACTICE || battle.mode == battle.MODE_ENDLESS) endBattle()
+            else { setMode(M_STAGES); sel = stageSel }
+        } else if (mode == M_ROOM || mode == M_JOINING) {
+            net.leave()
+            sfx.left()
+            net.startScan()
+            setMode(M_SCAN)
+        } else {
+            setMode(M_TITLE)
         }
     }
 
@@ -798,11 +1053,11 @@ namespace mm {
     function renderSettings(t: Image) {
         background(t)
         ui.header(t, txt.T("SETTINGS", "TETAPAN"))
-        ui.option(t, txt.T("LEVEL", "TAHAP"), prof.diffName(prof.diff), 20, sel == 0)
-        ui.option(t, txt.T("MUSIC", "MUZIK"), prof.musicOn ? txt.T("ON", "HIDUP") : txt.T("OFF", "MATI"), 36, sel == 1)
-        ui.option(t, txt.T("TEACHER", "GURU"), prof.unlockAll ? txt.T("ALL OPEN", "SEMUA") : txt.T("NORMAL", "BIASA"), 52, sel == 2)
-        ui.option(t, txt.T("LANGUAGE", "BAHASA"), txt.T("ENGLISH", "MALAYSIA"), 68, sel == 3)
-        ui.item(t, txt.T("SWITCH PLAYER", "TUKAR PEMAIN"), 24, 86, 112, sel == 4)
+        ui.option(t, txt.T("LEVEL", "TAHAP"), prof.diffName(prof.diff), 17, sel == 0)
+        ui.option(t, txt.T("MUSIC", "MUZIK"), prof.musicOn ? txt.T("ON", "HIDUP") : txt.T("OFF", "MATI"), 32, sel == 1)
+        ui.option(t, txt.T("TEACHER", "GURU"), prof.unlockAll ? txt.T("ALL OPEN", "SEMUA") : txt.T("NORMAL", "BIASA"), 47, sel == 2)
+        ui.option(t, txt.T("LANGUAGE", "BAHASA"), txt.T("ENGLISH", "MALAYSIA"), 62, sel == 3)
+        ui.item(t, txt.T("SWITCH PLAYER", "TUKAR PEMAIN"), 24, 79, 112, sel == 4)
         const help = [
             txt.T("EASY = more time per sum", "MUDAH = lebih masa"),
             txt.T("Background music on or off", "Muzik latar: hidup/mati"),
@@ -810,8 +1065,8 @@ namespace mm {
             txt.T("English or Bahasa Malaysia", "English / Bahasa Malaysia"),
             txt.T("Change to another student", "Tukar kepada murid lain")
         ][sel]
-        t.fillRect(0, 106, 160, 10, art.PANEL)
-        ui.small(t, help, 80 - help.length * 3, 108, art.CYAN)
+        t.fillRect(0, 97, 160, 10, art.PANEL)
+        ui.small(t, help, 80 - help.length * 3, 99, art.CYAN)
         ui.hint(t, txt.T("LEFT/RIGHT: CHANGE   B: BACK", "KIRI/KANAN: UBAH   B: KEMBALI"))
     }
 
@@ -865,7 +1120,7 @@ namespace mm {
             const info = net.roomPhase[r] ? txt.T("BUSY", "SIBUK") : net.roomCount[r] + "/4"
             t.print(info, 142 - info.length * 6, y + 3, net.roomPhase[r] ? art.RED : fg, image.font8)
         }
-        ui.small(t, "radio " + (net.heard % 1000), 100, 110, art.GREY)
+        ui.small(t, "radio " + (net.heard % 1000), 100, 104, art.GREY)
         ui.hint(t, txt.T("A: OK   B: BACK", "A: OK   B: KEMBALI"))
     }
 
@@ -950,7 +1205,7 @@ namespace mm {
         // players
         for (let i = 0; i < net.MAX; i++) {
             const x = 4 + i * 39
-            ui.box(t, x, 17, 36, 40, net.used[i] ? (i == net.mySlot ? art.BLUE : art.PANEL) : art.GREY)
+            ui.box(t, x, 17, 36, 38, net.used[i] ? (i == net.mySlot ? art.BLUE : art.PANEL) : art.GREY)
             if (net.used[i]) {
                 if (net.looks[i]) t.drawTransparentImage(net.looks[i], x + 12, 19)
                 ui.small(t, net.names[i], x + 18 - net.names[i].length * 3, 39, art.WHITE)
@@ -969,7 +1224,7 @@ namespace mm {
         const rows = [txt.T("TOPIC", "TOPIK"), txt.T("LEVEL", "TAHAP"), txt.T("MONSTERS", "RAKSASA"), txt.T("TIMER", "MASA")]
         const vals = [maths.topicShort(net.topic), "" + net.level, "" + net.goal, timerName(net.timerIdx)]
         for (let i = 0; i < 4; i++) {
-            const y = 60 + i * 13
+            const y = 57 + i * 13
             const on = host && sel == i
             ui.box(t, 8, y, 144, 12, on ? art.BLUE : art.PANEL)
             const fg = on ? art.WHITE : art.LTGREY
@@ -1154,7 +1409,7 @@ namespace mm {
         if (dt > 0.1) dt = 0.1
         ms += dt * 1000
         if (flashT > 0) flashT -= dt * 1000
-        if (mode == M_BATTLE && !paused) {
+        if (mode == M_BATTLE && !panelOpen) {      // the panel pauses the battle and its timer
             battle.update(dt)
             if (battle.over) endBattle()
         } else if (mode == M_JOINING) {
@@ -1183,15 +1438,18 @@ namespace mm {
             case M_JOINING: renderJoining(t); break
             case M_ROOM: renderRoom(t); break
             case M_MSG: renderMsg(t); break
+            case M_NAME: renderName(t); break
         }
         if (flashT > 0) {
-            t.fillRect(0, 108, 160, 11, art.RED)
-            t.print(flashText, 80 - flashText.length * 3, 111, art.WHITE, image.font5)
+            t.fillRect(0, 109, 160, 11, art.RED)
+            t.print(flashText, 80 - flashText.length * 3, 112, art.WHITE, image.font5)
         }
+        if (panelOpen) renderPanel(t)
     }
 
     export function key(k: number) {
-        if (busy) return
+        lastKeyMs = ms
+        if (panelOpen) { keyPanel(k); return }
         switch (mode) {
             case M_TITLE: keyTitle(k); break
             case M_PROFILES: keyProfiles(k); break
@@ -1216,6 +1474,7 @@ namespace mm {
                 }
                 break
             case M_ROOM: keyRoom(k); break
+            case M_NAME: keyName(k); break
             case M_MSG:
                 if (k == ui.K_A || k == ui.K_B) {
                     sfx.select()
@@ -1226,25 +1485,25 @@ namespace mm {
         }
     }
 
+    // the white button opens (or closes) the sound and screen panel on every screen.
+    // Our handler replaces MakeCode's own system menu.
     function onMenu() {
-        if (busy) return
-        if (mode == M_BATTLE) {
-            paused = !paused
-            pauseSel = 0
-            sfx.move()
-        } else if (mode == M_PROFILES) key(ui.K_MENU)
-        else if (mode == M_ROOM && net.phase == net.P_PLAY) {
-            // leaving in the middle of a radio battle
-            net.leave()
-            sfx.left()
-            net.startScan()
-            setMode(M_SCAN)
-        }
+        lastKeyMs = ms
+        if (panelOpen) closePanel()
+        else openPanel()
+    }
+    export function panelIsOpen(): boolean {
+        return panelOpen
     }
 
     // true while a battle is asking questions (used by tests)
     export function inBattle(): boolean {
-        return (mode == M_BATTLE && !paused) || (mode == M_ROOM && battleOn)
+        return (mode == M_BATTLE && !panelOpen) || (mode == M_ROOM && battleOn)
+    }
+
+    // holding a direction on the name screen repeats it
+    function onRepeat(k: number) {
+        if (mode == M_NAME && !panelOpen) key(k)
     }
 
     function onUp() { key(ui.K_UP) }
@@ -1257,6 +1516,7 @@ namespace mm {
     export function start() {
         art.init()
         prof.loadGlobal()
+        prof.loadSound()
         prof.load(prof.slot)
         refreshHero()
         lastTime = game.runtime()
@@ -1271,6 +1531,11 @@ namespace mm {
         controller.left.onEvent(ControllerButtonEvent.Pressed, onLeft)
         controller.right.onEvent(ControllerButtonEvent.Pressed, onRight)
         controller.menu.onEvent(ControllerButtonEvent.Pressed, onMenu)
+        controller.setRepeatDefault(REPEAT_DELAY, REPEAT_EVERY)
+        controller.up.onEvent(ControllerButtonEvent.Repeated, function () { onRepeat(ui.K_UP) })
+        controller.down.onEvent(ControllerButtonEvent.Repeated, function () { onRepeat(ui.K_DOWN) })
+        controller.left.onEvent(ControllerButtonEvent.Repeated, function () { onRepeat(ui.K_LEFT) })
+        controller.right.onEvent(ControllerButtonEvent.Repeated, function () { onRepeat(ui.K_RIGHT) })
         sfx.init()
         leds.init()
         net.init()

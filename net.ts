@@ -124,6 +124,13 @@ namespace net {
         }
         return s
     }
+    /** my name as it goes by radio: the first 6 characters, as in every
+     *  MATH:BIT so far (names can be up to 10 long on the console itself) */
+    export function radioName(): string {
+        let s = prof.name.substr(0, 6)
+        while (s.length > 0 && s.charAt(s.length - 1) == " ") s = s.substr(0, s.length - 1)
+        return s
+    }
     function cap(v: number): number {
         return v > 255 ? 255 : v < 0 ? 0 : v
     }
@@ -193,7 +200,7 @@ namespace net {
         role = HOST
         room = (myId() & 0xFF) | 1
         mySlot = 0
-        setSlot(0, myId(), prof.name, prof.body, prof.colour, prof.hat, prof.level)
+        setSlot(0, myId(), radioName(), prof.body, prof.colour, prof.hat, prof.level)
         sendState = true
     }
 
@@ -494,7 +501,7 @@ namespace net {
         b[4] = myId() >> 8
         b[5] = slotCount()
         b[6] = phase == P_LOBBY ? 0 : 1
-        putName(b, 7, prof.name)
+        putName(b, 7, radioName())
         radio.sendBuffer(b)
     }
 
@@ -506,7 +513,7 @@ namespace net {
         b[6] = prof.colour
         b[7] = prof.hat
         b[8] = cap(prof.level)
-        putName(b, 9, prof.name)
+        putName(b, 9, radioName())
         radio.sendBuffer(b)
     }
 
